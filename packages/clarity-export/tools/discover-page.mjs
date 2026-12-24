@@ -40,15 +40,18 @@ walk(render.root, null);
 const order = Object.keys(parts);
 const root = order.find((p) => parts[p].parent === null);
 
-// ── the page's script, with its own other files standing in as things that take any call ──
+// ── the page's script, with the scene's own other files as they are (its rules decide what the page shows: a state
+// that is a whole run comes from them), the audio and the frame loop standing in as when the scene is played
+// (CLARITY_PLAY), and a file that is not there standing in as a thing that takes any call ──
 const ANY = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : ANY), apply: () => ANY, construct: () => ANY });
 globalThis.__any = ANY;
 let code = fs.readFileSync(pageFile, 'utf8');
 const prog = acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
 const edits = [];
 for (const n of prog.body) if (n.type === 'ImportDeclaration' && /^\.\.?\//.test(n.source.value)) {
+  const real = path.resolve(path.dirname(source), n.source.value);
   const names = n.specifiers.map((s) => (s.type === 'ImportDefaultSpecifier' ? 'export default globalThis.__any;' : s.type === 'ImportSpecifier' ? `export const ${s.imported.name}=globalThis.__any;` : '')).join('');
-  edits.push([n.source.start, n.source.end, JSON.stringify('data:text/javascript,' + encodeURIComponent(names))]);
+  edits.push([n.source.start, n.source.end, JSON.stringify(fs.existsSync(real) ? pathToFileURL(real).href : 'data:text/javascript,' + encodeURIComponent(names))]);
 }
 for (const [a, b, t] of edits.reverse()) code = code.slice(0, a) + t + code.slice(b);
 const back = code.lastIndexOf('\n return {');
@@ -74,7 +77,7 @@ visit(prog, (n) => {
 let listeners = {}, dialogs = {}, nodes = {}, lang = 'en', cur = null;
 const target = (where) => ({ addEventListener: (type, f) => (listeners[where + ':' + type] ??= []).push(f), removeEventListener: (type, f) => { const l = listeners[where + ':' + type]; if (l?.includes(f)) l.splice(l.indexOf(f), 1); } });
 const eventOf = (type, part, fields = {}) => {
-  const t = part ? { part, tag: parts[part]?.tag ?? '', closest(s) { return s.split(',').some((x) => x.trim() === this.tag) ? this : null; }, setPointerCapture() {}, releasePointerCapture() {}, focus() {}, blur() {} } : null;
+  const t = { part: part || '', tag: part ? parts[part]?.tag ?? '' : 'body', closest(s) { return s.split(',').some((x) => x.trim() === this.tag) ? this : null; }, setPointerCapture() {}, releasePointerCapture() {}, focus() {}, blur() {} };
   return Object.assign({ type, key: '', code: '', repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, clientX: 640, clientY: 400, button: 0, pointerId: 1, isPrimary: true, detail: 1,
     target: t, currentTarget: t, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} }, fields);
 };
@@ -84,11 +87,14 @@ globalThis.document = { ...target('document'), hidden: false, visibilityState: '
   documentElement: { get lang() { return lang; }, set lang(v) { lang = v; }, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, style: {} },
   querySelectorAll: () => [], getElementById: () => ANY,
   querySelector(s) {
-    const cls = /^\.([\w-]+)$/.exec(s.trim())?.[1], part = cls && Object.keys(table.parts).find((p) => table.parts[p].classes.includes(cls));
+    // .class, or .class[open]: the part only while it is open (a dialog)
+    const m = /^\.([\w-]+)(\[open\])?$/.exec(s.trim()), cls = m?.[1], part = cls && Object.keys(table.parts).find((p) => table.parts[p].classes.includes(cls));
     if (!part) return ANY;
-    return (nodes[part] ??= { part, open: false, showModal() { this.open = true; dialogs[part] = this; }, show() { this.showModal(); },
+    const node = (nodes[part] ??= { part, open: false, showModal() { this.open = true; dialogs[part] = this; }, show() { this.showModal(); }, focus() {}, blur() {},
       close() { if (!this.open) return; this.open = false; delete dialogs[part]; for (const ev of table.events) if (ev.part === part && ev.event === 'close') call(ev.fn, eventOf('close', part)); } });
+    return m[2] && !node.open ? null : node;
   } };
+globalThis.location = { search: '', pathname: '/', hash: '', href: 'http://localhost/', origin: 'http://localhost' };
 globalThis.matchMedia = (q) => ({ media: q, matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
 globalThis.setTimeout = () => ({}); globalThis.clearTimeout = () => {}; globalThis.setInterval = () => ({}); globalThis.clearInterval = () => {};
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
@@ -106,18 +112,27 @@ const classy = table.bindings.filter((b) => b.kind === 'attr' && /^(class|classN
 const look = () => ({ mark: classy.map((b) => JSON.stringify(value(b.fn))).join('|') + '|' + lang, state: plain(value('__state__')),
   props: table.children.map((c) => JSON.stringify(plain(value(c.fn)))).join('|'), open: Object.keys(dialogs) });
 
-// the page is live when its data-mode says so (what the dumps wait for): which callback it hands its component does it
+// the page is live when its data-mode says so (what the dumps wait for): which callback it hands its component does it.
+// A page without a data-mode is live when a part that is there only while it loads (a <when> of the page's own, there
+// at the start) goes: the callback that takes it away, called with 'live' or with true, is the one (`gone`: the part)
 const mode = table.bindings.find((b) => b.kind === 'attr' && b.name === 'data-mode' && b.part === root);
+const whenFns = new Map(); for (const b of table.bindings) if (b.kind === 'when' && !whenFns.has(b.part)) whenFns.set(b.part, b.fn);
 let live = null;
-if (mode) for (const [i, c] of table.children.entries()) {
+for (const [i, c] of table.children.entries()) {
   for (const k of Object.keys(fresh().given[i] ?? {})) {
     if (typeof cur.given[i][k] !== 'function') continue;
-    fresh(); try { cur.given[i][k]('live'); } catch {}
-    if (value(mode.fn) === 'live') { live = { component: c.tag, part: c.part, prop: k, index: i }; break; }
+    if (mode) { fresh(); try { cur.given[i][k]('live'); } catch {} if (value(mode.fn) === 'live') live = { component: c.tag, part: c.part, prop: k, index: i }; }
+    else for (const arg of ['live', true]) {
+      fresh(); const was = [...whenFns].filter(([, fn]) => !!value(fn)).map(([p]) => p);
+      try { cur.given[i][k](arg); } catch {}
+      const gone = was.filter((p) => !value(whenFns.get(p)) && !was.some((q) => q !== p && p.startsWith(q + '/')));
+      if (gone.length) { live = { component: c.tag, part: c.part, prop: k, index: i, arg, gone: gone[0] }; break; }
+    }
+    if (live) break;
   }
   if (live) break;
 }
-const goLive = () => { if (live) try { cur.given[live.index][live.prop]('live'); } catch {} };
+const goLive = () => { if (live) try { cur.given[live.index][live.prop](live.arg ?? 'live'); } catch {} };
 
 // ── a click (as a browser gives one: pointer down, up, click) and a key (down, up) ──
 const fire = (t) => {
@@ -178,4 +193,4 @@ const found = { root, live, skip: skip.map((s) => ({ ...s, sel: sel(s.part) })),
   states, pause: pause ? { state: pause.name, sel: pause.go.startsWith('click ') ? pause.go.slice(6) : null, key: pauseKey ?? null } : null,
   tried: { clicks: clicks.length, keys } };
 fs.writeFileSync(out, JSON.stringify(found, null, 1));
-console.log(`page found: root ${root}; ${live ? `live by ${live.component}'s ${live.prop}` : 'no data-mode: live from the start'}; left out ${skip.map((s) => s.part).join(', ') || 'nothing'}; now and then ${later.map((l) => l.part + (l.open ? ` (opened by ${l.open}${l.close ? ', closed by ' + l.close : ''})` : '')).join(', ') || 'nothing'}; states (${clicks.length} clicks, ${keys.length} keys tried) ${states.map((s) => `${s.name} = ${s.go}`).join(', ') || 'none'}${pause ? `; the dump pauses with ${pause.go}` : ''}`);
+console.log(`page found: root ${root}; ${live ? `live by ${live.component}'s ${live.prop}${live.gone ? ` (${live.gone} goes)` : ''}` : 'no data-mode and no part that goes when a component calls back: live from the start'}; left out ${skip.map((s) => s.part).join(', ') || 'nothing'}; now and then ${later.map((l) => l.part + (l.open ? ` (opened by ${l.open}${l.close ? ', closed by ' + l.close : ''})` : '')).join(', ') || 'nothing'}; states (${clicks.length} clicks, ${keys.length} keys tried) ${states.map((s) => `${s.name} = ${s.go}`).join(', ') || 'none'}${pause ? `; the dump pauses with ${pause.go}` : ''}`);

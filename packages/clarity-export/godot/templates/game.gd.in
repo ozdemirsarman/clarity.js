@@ -34,14 +34,14 @@ func _ready() -> void:
 ## The page, the components in it and the scene they hold, tied together and started.
 func _start() -> void:
 	var scene := $Scene
-__AUDIO__	experience = __TOP__
+__AUDIO____MADE__	experience = __TOP__
 	page = ClarityPage.new()
 	add_child(page)
 	page.setup(preload("res://__NAME__/page.tscn"), "res://__NAME__/game/page-bindings.json", experience, {
 __MAKERS__})
 	world = page.children[__HOLDER_PART_GD__]
 	print("clarity: %d parts of the scene tied to the code that moves them" % Clarity.bind(world.scene, scene))
-	api = Clarity.SceneApi.new(scene.get_node("Camera"))
+__MADE_TIED__	api = Clarity.SceneApi.new(scene.get_node("Camera"))
 	api.root = world.scene
 	page.mount()
 	world.created.call(api)

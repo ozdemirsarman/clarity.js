@@ -53,8 +53,9 @@ export function discoverScene(sceneDir, { repo, page = 'Experience.clarity' } = 
     let code = text;
     if (file.endsWith('.clarity')) { const head = /\bcomponent\s+\w+\s*\(/.exec(text); code = text.slice(0, head ? head.index : text.length).split('\n').filter((l) => /^\s*import[\s{'"]/.test(l)).join('\n'); }
     const ast = acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
-    return ast.body.filter((n) => n.type === 'ImportDeclaration').map((n) => ({ source: n.source.value,
-      names: n.specifiers.map((s) => s.type === 'ImportDefaultSpecifier' ? 'default' : s.type === 'ImportNamespaceSpecifier' ? '*' : s.imported.name) }));
+    // what it imports, and what it only hands on from another file (export {…} from, export * from): that reaches the file too
+    return ast.body.filter((n) => n.type === 'ImportDeclaration' || ((n.type === 'ExportNamedDeclaration' || n.type === 'ExportAllDeclaration') && n.source)).map((n) => ({ source: n.source.value,
+      names: n.type === 'ExportAllDeclaration' ? ['*'] : n.specifiers.map((s) => s.type === 'ImportDefaultSpecifier' ? 'default' : s.type === 'ImportNamespaceSpecifier' ? '*' : (s.imported ?? s.local).name) }));
   };
   const files = new Map();
   const visit = (file, kind) => {
@@ -102,10 +103,33 @@ export function discoverScene(sceneDir, { repo, page = 'Experience.clarity' } = 
 
   // ── the scene: <Scene background=… label=…> in the component that draws it ──
   const drawn = [...files.values()].find((n) => n.scene);
-  const title = drawn?.scene?.label ?? null, background = drawn?.scene?.background ?? null;
-  from.title = title ? `<Scene label> in ${drawn.rel}` : 'no <Scene label>: the folder\'s name';
+  // the title: the page's own heading where it is written out (<h1>Breakwater<br/><em>Run</em></h1>), because a
+  // <Scene label> says what the picture shows to someone who cannot see it and is often a sentence; where the two
+  // agree, or the page has no heading that is only words, the label
+  const label = drawn?.scene?.label ?? null, background = drawn?.scene?.background ?? null;
+  const heading = [...read(entry).matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map((m) => m[1]).filter((inner) => !inner.includes('{'))
+    .map((inner) => inner.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()).find(Boolean) ?? null;
+  const title = heading ?? label;
+  from.title = heading && heading !== label ? `<h1> in ${top.rel}` : label ? `<Scene label> in ${drawn.rel}` : 'no <Scene label>: the folder\'s name';
   from.background = background ? `<Scene background> in ${drawn.rel}` : 'no <Scene background>: black';
   if (!drawn) notes.push('no <Scene> in the files the page reaches: nothing for the dump to draw');
+
+  // ── the lens: <Scene effects={lens}> with lens = createLens({ … }) of plain numbers and words ──
+  let lens = null;
+  if (drawn) {
+    const text = read(drawn.file), held = /<Scene\b[^>]*?\beffects=\{\s*([A-Za-z_$][\w$]*)\s*\}/.exec(text)?.[1];
+    const made = held && new RegExp(`\\b${held.replace(/\$/g, '\\$')}\\s*=\\s*createLens\\(`).exec(text);
+    if (/<Scene\b[^>]*?\beffects=/.test(text) && !made) notes.push(`${drawn.rel}: the <Scene> has effects that are not a createLens({…}) held in a name: they are not carried`);
+    if (made) {
+      try {
+        const arg = acorn.parseExpressionAt(text, made.index + made[0].length - 1, { ecmaVersion: 'latest' });      // the call's ( … )
+        const o = arg.type === 'ObjectExpression' ? arg : arg.expressions?.[0] ?? arg;
+        lens = { exposure: 1, bloom: 0.5, threshold: 1, tone: 'hill' };
+        if (o?.type === 'ObjectExpression') for (const p of o.properties) { if (p.type !== 'Property' || p.value.type !== 'Literal') { if (p.key?.name === 'passes') notes.push(`${drawn.rel}: the lens has passes of its own: they are not carried`); continue; } lens[p.key.name ?? p.key.value] = p.value.value; }
+        from.lens = `createLens({…}) in ${drawn.rel}`;
+      } catch { notes.push(`${drawn.rel}: createLens(…) could not be read: the lens is not carried`); }
+    }
+  }
 
   // ── the sound: a file of the scene's own that uses @clarity-js/audio, made by the function the page calls ──
   let sound = null;
@@ -119,7 +143,7 @@ export function discoverScene(sceneDir, { repo, page = 'Experience.clarity' } = 
   }
 
   return { scene: sceneDir, name, prefix, title: title ?? prefix, background: background ?? '#000000', page: pascal(title ?? name),
-    top, files, sound, from, notes };
+    top, files, sound, lens, from, notes };
 }
 
 /**

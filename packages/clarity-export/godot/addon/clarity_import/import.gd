@@ -49,7 +49,11 @@ func build(scene_name: String) -> int:
 			else:
 				textures[int(t.id)] = load(path)
 		else:
-			var image := Image.create_from_data(int(t.width), int(t.height), false, Image.FORMAT_RGBAF, part(t.data))
+			# made in code: a table of floats a shader reads, or bytes painted there (four a pixel)
+			var floats := String(t.get("format", "rgba32f")) == "rgba32f"
+			var image := Image.create_from_data(int(t.width), int(t.height), false, Image.FORMAT_RGBAF if floats else Image.FORMAT_RGBA8, part(t.data))
+			if bool(t.get("mipmap", false)):
+				image.generate_mipmaps()
 			var made := ImageTexture.create_from_image(image)
 			var to := dir + "textures/table_%d.res" % int(t.id)
 			ResourceSaver.save(made, to, ResourceSaver.FLAG_CHANGE_PATH)

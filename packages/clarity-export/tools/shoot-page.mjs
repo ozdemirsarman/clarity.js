@@ -14,7 +14,9 @@ const browser = await chromium.launch(process.env.CHROME ? { executablePath: pro
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
 await page.clock.install();       // the page's clock: held still while a picture is taken and the ride read
 await page.goto(s.url + '/demos/' + page_ + '.html');
-await page.waitForFunction(() => document.querySelector('[data-mode]')?.dataset.mode === 'live', null, { timeout: 240000, polling: 300 });
+// live: the page's data-mode says so; or, for a page without one (LIVE="gone:<selector>"), the part that is there only
+// while it loads has gone and the scene is drawn
+await page.waitForFunction((live) => (live.startsWith('gone:') ? !document.querySelector(live.slice(5)) && !!document.querySelector('.clarity-scene')?.__glscene : document.querySelector('[data-mode]')?.dataset.mode === 'live'), process.env.LIVE || '', { timeout: 240000, polling: 300 });
 await page.evaluate(() => document.fonts.ready);
 const behind = await page.evaluate((q) => getComputedStyle(document.querySelector(q)).backgroundColor, rootSel);
 await page.addStyleTag({ content: `.as-world,.as-poster{visibility:hidden!important} *{transition:none!important;animation:none!important;caret-color:transparent!important}` });

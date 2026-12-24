@@ -32,12 +32,21 @@
 //   sound                          @clarity-js/audio becomes ClarityAudio (clarity_audio.gd); a clip's samples are data
 //                                  the exporter wrote as files (trace-play.mjs), so the code that makes them stays behind
 //   document.hidden                Clarity.hidden(): the window is minimised
+//   what a making function holds   (--made <made.json> --as <file>) where the making itself cannot be carried (it
+//                                  hangs on what the code that builds the meshes worked out: which part got a lamp,
+//                                  where each section starts), the things the kept code holds on to are taken as the
+//                                  play wrote them down (trace-play.mjs): the class starts with Clarity.made(…) and
+//                                  its names are filled from there; none of the function's own statements is carried
 // A page's script (component-of.mjs --page) needs the page's own few things, which ClarityPage (clarity_page.gd) stands in for:
 //   window / document listeners    addEventListener('keydown' | 'keyup' | 'blur' | 'visibilitychange', f) and remove…:
 //                                  ClarityPage.listen / unlisten; the page's runtime hands them Godot's keys and focus
 //   matchMedia(q)                  ClarityPage.media(q): what the browser would answer (reduced motion: no)
 //   document.querySelector(sel)    ClarityPage.query(sel): the part of the page with that class (a dialog: showModal, close, open)
 //   document.documentElement.x =   left out: the page's language is in its words here
+//   localStorage                   getItem / setItem / removeItem: JS.store_get / store_set / store_remove, a file in
+//                                  the game's own user:// folder, so what a page keeps (a best time) is there next time
+//   location, URLSearchParams      ClarityPage.location (a game has no address: its search is empty) and ClarityPage.Query
+//   document.activeElement         ClarityPage.focused(): nothing holds the focus here; a part's focus() does nothing
 //   a thing handed in later        let c; … c = given; c.m(…): JS.invoke, which calls m on an object or a table of functions
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -50,7 +59,7 @@ const PREC = { '||': 1, '??': 1, '&&': 2, '==': 4, '!=': 4, '===': 4, '!==': 4, 
 
 class Refusal extends Error { constructor(what, node) { super(what); this.node = node; } }
 
-export function js2gd(source, { name = 'Module', from = '', className = '', keep = null, modules = {} } = {}) {
+export function js2gd(source, { name = 'Module', from = '', className = '', keep = null, modules = {}, made = null } = {}) {
   const CLASS = className;
   const ast = acorn.parse(source, { ecmaVersion: 2023, sourceType: 'module', locations: true });
   const notes = [], renamed = new Map(), fieldType = new Map(), fnReturn = new Map(), moduleNames = new Set();
@@ -58,7 +67,7 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
   // one too and asks again with it given (--module), so only what the kept code reaches is carried
   const refuse = (what, node, needs) => { const r = new Refusal(`${what} (line ${node?.loc?.start.line ?? '?'})`, node); if (needs) r.needs = needs; throw r; };
   const ownFile = (source) => (source.startsWith('./') || source.startsWith('../') ? source : undefined);
-  const safe = (id) => { if (renamed.has(id)) return renamed.get(id); const to = RESERVED.has(id) || GLOBALS.has(id) ? id + '_' : id; renamed.set(id, to); return to; };
+  const safe = (id) => { if (renamed.has(id)) return renamed.get(id); const to = id === '_' ? 'unused_' : RESERVED.has(id) || GLOBALS.has(id) ? id + '_' : id; renamed.set(id, to); return to; };       // a lone _ is not a name in GDScript
   const join = (a, b) => (a === b ? a : a == null ? b : b == null ? a : 'unknown');
   const num = (raw, asIndex) => { const n = Number(raw); if (asIndex && Number.isInteger(n)) return String(n); return Number.isInteger(n) && Math.abs(n) < 1e15 ? n + '.0' : String(n); };
 
@@ -96,6 +105,7 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
         if (n.callee.type === 'MemberExpression' && n.callee.object.type === 'Identifier' && n.callee.object.name === 'Math') return 'float';
         if (n.callee.type === 'Identifier') return fnReturn.get(n.callee.name) ?? 'unknown';
         if (n.callee.type === 'MemberExpression' && ['some', 'every', 'includes', 'has'].includes(n.callee.property.name)) return 'bool';
+        if (n.callee.type === 'MemberExpression' && n.callee.object.type === 'Identifier' && n.callee.object.name === 'Number' && ['isFinite', 'isNaN', 'isInteger'].includes(n.callee.property.name)) return 'bool';
         if (n.callee.type === 'MemberExpression' && ['map', 'filter', 'slice', 'concat'].includes(n.callee.property.name)) return 'array';
         return 'unknown';
     }
@@ -154,6 +164,10 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
     for (const k in node) { if (k === 'loc') continue; const v = node[k]; if (Array.isArray(v)) v.forEach((c) => build(c, info)); else if (v && typeof v.type === 'string') build(v, info); }
   }
   build(ast, MODULE);
+  // a making function whose things the play wrote down (--made): its kept code is carried, what it holds is taken from there
+  if (made) for (const T of MODULE.nested) if (T.name && made.held[T.name] && T.returns) T.captured = true;
+  const capturedNames = {};
+  const classNames = new Set(ast.body.map((top) => (top.type === 'ExportNamedDeclaration' ? top.declaration : top)).filter((d) => d?.type === 'ClassDeclaration').map((d) => d.id.name));
   // x.field.then(f): a promise a thing keeps in a field (a voice's `ended`) comes true later, unlike a file being loaded
   const later = (callee) => callee.object.type === 'MemberExpression' && !callee.object.computed;
   const resolve = (id, info) => { for (let f = info; f; f = f.parent) if (f.locals.has(id)) return f.locals.get(id); return null; };
@@ -218,7 +232,9 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
         if (n.type === 'AssignmentExpression' && n.left.type === 'MemberExpression' && scene(n.right, info)) { const r = rootOf(n.left); if (r?.type === 'Identifier') add(resolve(r.name, info)); }
         if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && (n.init?.type === 'ArrayExpression' ? n.init.elements : n.init?.type === 'ObjectExpression' ? n.init.properties.map((q) => q.value) : []).some((x) => scene(x, info))) add(resolve(n.id.name, info));
       }); } }
-  const fresh = (v) => v.kind === 'var' && !!v.init && !['Identifier', 'MemberExpression', 'ConditionalExpression', 'LogicalExpression', 'ChainExpression', 'AwaitExpression'].includes(v.init.type);
+  // made on the spot and held by this name only; a part of the page asked for (document.querySelector) is the page's, not made here
+  const fresh = (v) => v.kind === 'var' && !!v.init && !['Identifier', 'MemberExpression', 'ConditionalExpression', 'LogicalExpression', 'ChainExpression', 'AwaitExpression'].includes(v.init.type)
+    && !(v.init.type === 'CallExpression' && ['document', 'window'].includes(rootOf(v.init.callee)?.name) && !resolve(rootOf(v.init.callee).name, v.fn));
   const inside = (f, frame) => { for (; f; f = f.parent) if (f === frame) return true; return false; };
   const busy = new Set();
   function mutatesParam(fi, index, depth = 0) {       // may a call change what it is handed in this place?
@@ -280,6 +296,8 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
             if (PURE_METHODS.has(c.property.name)) return false;
             if (v.fnNode && c.object === r) return weigh(infos.get(v.fnNode));
             if (isGL(v)) return true;      // a drawing object: asking it to do something reaches the screen
+            // a thing a function of another of the scene's files made (const sound = makeAudio()): asking it to do something reaches what that file holds
+            if (v.init?.type === 'CallExpression' && v.init.callee.type === 'Identifier' && !resolve(v.init.callee.name, v.fn) && !!ownFile(imports.get(v.init.callee.name)?.source ?? '')) return true;
             if (frame && inside(v.fn, frame)) return !fresh(v) && v.kind !== 'param';
             return liveVars.has(v) || !fresh(v);
           }
@@ -328,11 +346,14 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
     return true;
   }
   if (DCE) {
-    for (const k of Object.keys(keep)) { const v = MODULE.locals.get(k); if (!v?.fnNode) refuse(`--keep ${k}: there is no such function in this file`, ast); callFn(infos.get(v.fnNode)); liveVars.add(v); }
+    for (const k of Object.keys(keep)) { const v = MODULE.locals.get(k); if (!v) refuse(`--keep ${k}: there is no such function or value in this file`, ast); if (v.fnNode) callFn(infos.get(v.fnNode)); liveVars.add(v); }       // a value another file reads (spacing) is kept as it is
     let size = -1;
     while (size !== liveVars.size + liveFns.size + mentioned.size) {
       size = liveVars.size + liveFns.size + mentioned.size;
-      for (const fi of [...liveFns]) { const b = fi.node.body; fi.node.params.forEach((q) => { if (q.type === 'AssignmentPattern') reads(q.right, fi); }); if (b.type !== 'BlockStatement') reads(b, fi); else for (const st of b.body) stmtLive(st, fi, true, false); }
+      for (const fi of [...liveFns]) { const b = fi.node.body;
+        if (fi.captured) { stmtLive(fi.returnStatement, fi, true, false); continue; }       // only what it hands back: what it holds comes from the play
+        if (fi.top?.captured) reads(b, fi);         // its kept code whole: every name of the making function it touches is one the play wrote down
+        fi.node.params.forEach((q) => { if (q.type === 'AssignmentPattern') reads(q.right, fi); }); if (b.type !== 'BlockStatement') reads(b, fi); else for (const st of b.body) stmtLive(st, fi, true, false); }
       for (const v of [...liveVars]) if (v.fn === MODULE && v.init && !v.fnNode) reads(v.init, MODULE);
     }
   }
@@ -342,11 +363,11 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
   const varLive = (v) => !DCE || liveVars.has(v);
   // which top-level functions become classes, and what their methods and variables are called
   const crossesLift = (R, D) => { for (let f = R; f && f !== D; f = f.parent) if (lifted(f)) return true; return false; };
-  const isMember = (v) => !!v && v.fn !== MODULE && !!v.fn.top.isClass && !(v.fnNode && lifted(infos.get(v.fnNode))) && ((v.returned && v.fn === v.fn.top) || !!v.writtenInside || [...(v.capturedBy ?? [])].some((R) => crossesLift(R, v.fn)));
+  const isMember = (v) => !!v && v.fn !== MODULE && !!v.fn.top.isClass && !(v.fnNode && lifted(infos.get(v.fnNode))) && ((!!v.fn.top.captured && v.fn === v.fn.top) || (v.returned && v.fn === v.fn.top) || !!v.writtenInside || [...(v.capturedBy ?? [])].some((R) => crossesLift(R, v.fn)));
   const methodNames = new Map();
   if (CLASS) for (const T of MODULE.nested) {
     const within = T.all.filter(fnLive);
-    T.isClass = within.some(lifted) || [T, ...within].some((f) => [...f.locals.values()].some((v) => v.writtenInside && varLive(v)));
+    T.isClass = (!!T.captured && fnLive(T)) || within.some(lifted) || [T, ...within].some((f) => [...f.locals.values()].some((v) => v.writtenInside && varLive(v)));
     if (!T.isClass) continue;
     for (const f of within) if (f.returns && f.returns.properties.some((q) => q.type === 'Property' && isFn(q.value))) refuse(`${f.name || 'a function'} makes things with methods, inside ${T.name}: one level of that is carried, not two`, f.node);
     const used = new Set(); let n = 0;
@@ -393,8 +414,13 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
     if (CLASS) {
       const v = resolve(id, cur);
       if (v) { if (v.fnNode && lifted(infos.get(v.fnNode)) && methodNames.has(infos.get(v.fnNode))) return safe(methodNames.get(infos.get(v.fnNode))); return v.fn === MODULE ? `${CLASS}.${safe(id)}` : safe(id); }
+      if (classNames.has(id)) refuse(`the class ${id}: a class of the file's own is not carried`, null);
       if (imports.has(id)) { const im = imports.get(id); if (/\.(webp|png|jpe?g|svg)(\?.*)?$/.test(im.source)) return JSON.stringify(im.source.split('/').pop());
-        if (im.source === AUDIO && im.imported === 'audio') return 'ClarityAudio'; refuse(`${id}, which comes from ${im.source}: the tool carries one file and the drawing objects`, null, ownFile(im.source)); }
+        if (im.source === AUDIO && im.imported === 'audio') return 'ClarityAudio';
+        // a value of another of the scene's files that was carried (spacing of ./race.js): that file's own
+        const carried = moduleOf(im.source);
+        if (carried) { if (!calledOf.has(im.source)) calledOf.set(im.source, new Set()); calledOf.get(im.source).add(im.imported); return `${carried}.${safe(im.imported)}`; }
+        refuse(`${id}, which comes from ${im.source}: the tool carries one file and the drawing objects`, null, ownFile(im.source)); }
     }
     return id === 'undefined' ? 'null' : id === 'Infinity' ? 'INF' : id === 'NaN' ? 'NAN' : safe(id);
   };
@@ -438,6 +464,9 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
     if (n.type === 'ChainExpression') return optional(n.expression);
     if (n.type === 'MemberExpression' && !n.computed) return `JS.dot(${optional(n.object)}, ${JSON.stringify(n.property.name)})`;
     if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.optional) return `JS.call_value(${expr(n.callee)}, [${n.arguments.map((x) => expr(x)).join(', ')}])`;
+    // a call that is not itself asked with ?. and has no ?. under it is a plain call: document.querySelector('.a')?.focus()
+    const asked = (x) => !!x && ((x.type === 'MemberExpression' && (x.optional || asked(x.object))) || (x.type === 'CallExpression' && (x.optional || asked(x.callee))));
+    if (n.type === 'CallExpression' && !asked(n)) return expr(n, 12);
     if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed) return `JS.call_opt(${optional(n.callee.object)}, ${JSON.stringify(godotOwn(n.callee.property.name))}, [${n.arguments.map((x) => expr(x)).join(', ')}])`;
     return expr(n, 12);
   }
@@ -489,15 +518,19 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
       }
       case 'LogicalExpression': {
         const a = typeOf(n.left), b = typeOf(n.right);
-        if (n.operator === '??') return `JS.or_null(${maybe(n.left)}, ${expr(n.right)})`;
+        if (n.operator === '??') return `JS.or_null(${maybeAt(n.left) ?? maybe(n.left)}, ${maybeAt(n.right) ?? expr(n.right)})`;
         if (a === 'bool' && b === 'bool') return wrap(test(n), n.operator === '&&' ? 2 : 1, outer);
-        if (n.operator === '||') return `JS.or_(${maybe(n.left)}, ${expr(n.right)})`;
+        if (n.operator === '||') return `JS.or_(${maybeAt(n.left) ?? maybe(n.left)}, ${maybeAt(n.right) ?? expr(n.right)})`;
         return `JS.and_(${expr(n.left)}, ${expr(n.right)})`;
       }
       case 'ConditionalExpression': return wrap(`${expr(n.consequent, 1)} if ${test(n.test)} else ${expr(n.alternate, 1)}`, 0.5, outer);
       case 'MemberExpression': {
+        // import.meta.env: what a build tool tells a page of itself (its base address). No build tool here: nothing
+        if (n.object.type === 'MetaProperty') return 'null';
+        if (n.object.type === 'MemberExpression' && n.object.object.type === 'MetaProperty') return 'null';
         if (n.object.type === 'Identifier' && n.object.name === 'Math') { if (n.property.name === 'PI') return 'PI'; if (n.property.name === 'E') return 'exp(1.0)'; refuse(`Math.${n.property.name}`, n); }
-        if (n.object.type === 'Identifier' && n.object.name === 'document' && !resolve('document', cur)) { if (!n.computed && n.property.name === 'hidden') return 'Clarity.hidden()'; refuse(`document.${n.property.name ?? '[…]'}: the page is not here`, n); }
+        if (n.object.type === 'Identifier' && n.object.name === 'document' && !resolve('document', cur)) { if (!n.computed && n.property.name === 'hidden') return 'Clarity.hidden()'; if (CLASS && !n.computed && n.property.name === 'activeElement') return 'ClarityPage.focused()'; refuse(`document.${n.property.name ?? '[…]'}: the page is not here`, n); }
+        if (CLASS && n.object.type === 'Identifier' && n.object.name === 'location' && !resolve('location', cur) && !n.computed) { if (!['search', 'pathname', 'hash', 'href', 'origin', 'host'].includes(n.property.name)) refuse(`location.${n.property.name}: a game has no address`, n); return `ClarityPage.location.${n.property.name}`; }
         if (n.object.type === 'Identifier' && n.object.name === 'window' && !resolve('window', cur)) refuse(`window.${n.property.name ?? '[…]'}: the page is not here`, n);
         if (!n.computed && n.property.name === 'size' && ['map', 'set'].includes(typeOf(n.object))) return `${expr(n.object, 12)}.size()`;
         const o = expr(n.object, 12);
@@ -522,6 +555,7 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
         if (/^Float(32|64)Array$/.test(cn)) return a[0] && (a[0].type === 'ArrayExpression' || typeOf(a[0]) === 'array') ? `PackedFloat32Array(${expr(a[0])})` : `JS.floats(${a[0] ? expr(a[0]) : '0'})`;
         if (CLASS && glOf(n.callee, cur)) return standin(n);
         if (cn === 'ResizeObserver' && !resolve(cn, cur)) return `Clarity.Resize.new(${isFn(a[0]) ? lambda(a[0]) : expr(a[0])})`;       // the window's size changing
+        if (cn === 'URLSearchParams' && !resolve(cn, cur)) return `ClarityPage.Query.new(${a[0] ? expr(a[0]) : '""'})`;              // what comes after the ? of an address
         if ((cn === 'Map' || cn === 'Set') && !resolve(cn, cur)) { if (a.length) refuse(`new ${cn} with things in it`, n); return '{}'; }
         refuse(`new ${cn}`, n); break;
       }
@@ -530,6 +564,8 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
   }
   // x.k || d and x.k ?? d: the field may not be there at all
   const maybe = (n) => (n.type === 'MemberExpression' && !n.computed && !(n.object.type === 'Identifier' && n.object.name === 'Math') && n.property.name !== 'length' ? `${expr(n.object, 12)}.get(${JSON.stringify(n.property.name)})` : expr(n));
+  // list[i] where the code itself allows for nothing being there (a || list[0], list[i] ?? d): past the end gives nothing, as in JavaScript
+  const maybeAt = (n) => (n.type === 'MemberExpression' && n.computed && typeOf(n.property) !== 'string' && !(n.object.type === 'Identifier' && n.object.name === 'Math') ? `JS.at(${expr(n.object)}, ${expr(n.property)})` : null);
 
   function call(n, outer) {
     const args = () => n.arguments.map((a) => { if (a.type === 'SpreadElement') refuse('a spread argument', a); return expr(a); });
@@ -544,7 +580,8 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
       return `${MATH[f]}(${args().join(', ')})`;
     }
     if (c.type === 'Identifier') {
-      if (c.name === 'Number') return `float(${args().join(', ')})`;
+      // Number(x): of a number or a yes/no, the number; of anything else as JavaScript reads it (nothing is 0, words that are not a number are NaN)
+      if (c.name === 'Number') return ['float', 'int', 'bool'].includes(typeOf(n.arguments[0])) || !CLASS || (n.arguments[0]?.type === 'Identifier' && resolve(n.arguments[0].name, cur)?.kind === 'param') ? `float(${args().join(', ')})` : `JS.num(${args().join(', ')})`;
       if (c.name === 'Boolean') return test(n.arguments[0]);
       if (c.name === 'String') return `JS.str_(${args().join(', ')})`;
       if (CLASS && !resolve(c.name, cur) && !imports.has(c.name)) {
@@ -566,6 +603,17 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
     }
     if (c.type === 'MemberExpression' && !c.computed) {
       const m = c.property.name, a = n.arguments;
+      if (c.object.type === 'Identifier' && c.object.name === 'Number' && !resolve('Number', cur)) { if (m === 'isFinite') return `JS.finite(${expr(a[0])})`; if (m === 'isNaN') return `JS.nan(${expr(a[0])})`; if (m === 'isInteger') return `JS.whole(${expr(a[0])})`; refuse(`Number.${m}()`, n); }
+      // what a page keeps between visits: a file of the game's own
+      if (c.object.type === 'Identifier' && c.object.name === 'localStorage' && !resolve('localStorage', cur)) { const to = { getItem: 'store_get', setItem: 'store_set', removeItem: 'store_remove' }[m]; if (!to) refuse(`localStorage.${m}()`, n); return `JS.${to}(${args().join(', ')})`; }
+      if (c.object.type === 'Identifier' && c.object.name === 'Array' && !resolve('Array', cur)) {
+        if (m === 'isArray') return `(${expr(a[0])} is Array)`;
+        // Array.from({length: n}, f): n things, f(nothing, i) each;  Array.from(x): a list of what x holds
+        const len = a[0]?.type === 'ObjectExpression' && a[0].properties.length === 1 ? propOf(a[0], 'length') : null;
+        if (m === 'from' && len && a[1]) return `JS.times(${expr(len)}, ${isFn(a[1]) ? lambda(a[1]) : expr(a[1])})`;
+        if (m === 'from' && a.length === 1 && !len) return `JS.list(${expr(a[0])})`;
+        refuse(`Array.${m}() of this shape`, n);
+      }
       if (c.object.type === 'Identifier' && c.object.name === 'console' && !resolve('console', cur)) return `${m === 'error' || m === 'warn' ? 'printerr' : 'print'}(${args().join(', ')})`;
       // the page's own: its window and document
       if (CLASS && c.object.type === 'Identifier' && (c.object.name === 'window' || c.object.name === 'document') && !resolve(c.object.name, cur)) {
@@ -608,6 +656,7 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
         case 'every': return arity() > 1 ? `JS.every(${o}, ${fn()})` : `${o}.all(${fn()})`;
         case 'map': return arity() > 1 ? `JS.map(${o}, ${fn()})` : `${o}.map(${fn()})`;
         case 'filter': return arity() > 1 ? refuse('filter with an index', n) : `${o}.filter(${fn()})`;
+        case 'find': return arity() > 1 ? refuse('find with an index', n) : `JS.find(${o}, ${fn()})`;
         case 'reduce': if (arity() > 2) return `JS.reduce(${o}, ${fn()}, ${expr(a[1])})`; return `${o}.reduce(${fn()}, ${a[1] ? expr(a[1]) : 'null'})`;
         case 'push': return `${o}.append(${args().join(', ')})`;
         case 'includes': return `${o}.has(${args().join(', ')})`;
@@ -663,6 +712,9 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
           const put = (id) => (member(id) ? '' : 'var ') + safe(id);          // what the class keeps is not declared again
           if (CLASS && !kept) { const e = expr(d.init); flush(depth); emit(depth, e); flushAfter(depth); continue; }   // only its doing is wanted
           if (d.id.type === 'ArrayPattern') { const t = `t${temp++}_`; emit(depth, `var ${t} = ${expr(d.init)}`); d.id.elements.forEach((e, i) => { if (e && (!CLASS || varLive(resolve(e.name, cur)))) { setName(e.name, 'unknown'); emit(depth, `${put(e.name)} = ${t}[${i}]`); } }); continue; }
+          // const {a, b: c} = x: each name from the field of that name
+          if (d.id.type === 'ObjectPattern' && d.id.properties.every((q) => q.type === 'Property' && !q.computed && q.value.type === 'Identifier')) { const t = `t${temp++}_`; { const e = expr(d.init); flush(depth); emit(depth, `var ${t} = ${e}`); }
+            for (const q of d.id.properties) if (!CLASS || varLive(resolve(q.value.name, cur))) { setName(q.value.name, 'unknown'); emit(depth, `${put(q.value.name)} = JS.dot(${t}, ${JSON.stringify(q.key.name ?? String(q.key.value))})`); } continue; }
           if (d.id.type !== 'Identifier') refuse('a declaration of this shape', d);
           if (d.init && isFn(d.init)) {
             if (CLASS && lifted(infos.get(d.init)) && methodNames.has(infos.get(d.init))) continue;       // written as a method of the class
@@ -783,19 +835,36 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
     emit(1, '');
     classScope = new Map(); scopes.push(classScope);
     cur = T; scopes.push(new Map());
-    const { params, first } = parameters(f);
+    const { params, first } = T.captured ? { params: ['..._given: Array'], first: [] } : parameters(f);
     emit(1, `func ${factory ? '_init' : 'run_'}(${params.join(', ')}):`);
     const before = lines.length;
-    first.forEach((x) => emit(2, x));
-    for (const st of f.body.body) { if (st === T.returnStatement) continue; if (keepStmt(st, false)) statement(st, 2); }
-    for (const [key, value] of extra) { const e = expr(value); flush(2); emit(2, `${safe(key)} = ${e}`); }
+    if (T.captured) {
+      // what it holds is what the play wrote down of it; a small function it keeps in a name is code
+      const held = made.held[T.name], handed = made.returned[T.name] ?? {};
+      emit(2, `var made_ = Clarity.made(${JSON.stringify(made.file + '#' + T.name)}, self)`);
+      for (const v of T.locals.values()) {
+        if (!varLive(v) || !isMember(v)) continue;
+        if (v.fnNode) { setName(v.name, 'function'); emit(2, `${safe(v.name)} = ${lambda(v.fnNode)}`); continue; }
+        if (!(v.name in held)) refuse(`${v.name}, which ${T.name}() makes where the play cannot read it (not at the function's own level): its making is not carried`, v.declarator ?? f);
+        if (held[v.name]) refuse(`${v.name} of ${T.name}() is ${held[v.name]}: its making is not carried, and such a thing cannot be written down to be taken from the play`, v.declarator ?? f);
+        classScope.set(v.name, v.init ? typeOf(v.init) : 'unknown');
+        emit(2, `${safe(v.name)} = made_.closure.get(${JSON.stringify(v.name)})`);
+        (capturedNames[T.name] ??= []).push(v.name);
+      }
+      for (const [key] of extra) { if (handed[key]) refuse(`${key}, which ${T.name}() hands back, is ${handed[key]}: it cannot be taken from the play`, f); emit(2, `${safe(key)} = made_.returned.get(${JSON.stringify(key)})`); }
+      capturedNames[T.name] ??= [];
+    } else {
+      first.forEach((x) => emit(2, x));
+      for (const st of f.body.body) { if (st === T.returnStatement) continue; if (keepStmt(st, false)) statement(st, 2); }
+      for (const [key, value] of extra) { const e = expr(value); flush(2); emit(2, `${safe(key)} = ${e}`); }
+    }
     if (lines.length === before) emit(2, 'pass');
     scopes.pop(); emit(1, '');
     for (const m of within) fn(methodNames.get(m), m.node, 1);
     scopes.pop(); classScope = null; cur = MODULE;
     const call = params.map((x) => x.split(' = ')[0]).join(', ');
     emit(0, `static func ${safe(T.name)}(${params.join(', ')}):`);
-    emit(1, factory ? `return ${T.className}.new(${call})` : `return ${T.className}.new().run_(${call})`);
+    emit(1, T.captured ? `return ${T.className}.new()` : factory ? `return ${T.className}.new(${call})` : `return ${T.className}.new().run_(${call})`);
     emit(0, '');
   }
 
@@ -803,9 +872,11 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
   for (const top of ast.body) {
     const d = top.type === 'ExportNamedDeclaration' ? top.declaration : top;
     if (top.type === 'ImportDeclaration') { if (CLASS) continue; refuse(`an import (${top.source.value}): this tool carries a file that stands alone`, top); }
+    if (CLASS && DCE && (top.type === 'ExportAllDeclaration' || (top.type === 'ExportNamedDeclaration' && top.source))) continue;       // what it only hands on from another file is that file's
     if (!d) refuse('an export of this shape', top);
     if (d.type === 'FunctionDeclaration') functions.push([d.id.name, d]);
     else if (d.type === 'VariableDeclaration') for (const v of d.declarations) { if (v.id.type !== 'Identifier') refuse('a declaration of this shape', v); if (v.init?.type === 'ArrowFunctionExpression' || v.init?.type === 'FunctionExpression') functions.push([v.id.name, v.init]); else members.push(v); }
+    else if (d.type === 'ClassDeclaration' && DCE) continue;       // a class of the file's own builds things: left behind, and refused where the kept code names it
     else refuse(`a top-level ${d.type}`, d);
   }
   let header;
@@ -824,23 +895,42 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
     lines.push('');
     for (const [id, f] of functions) { const T = infos.get(f); if (!fnLive(T)) { dropped.functions++; continue; } if (T.isClass) klass(T); else fn(id, f, 0, 'static '); }
     if (DCE) notes.push(`left behind as not needed each frame: ${dropped.functions} functions and ${dropped.values} values of the file's top level`);
+    const taken = Object.keys(capturedNames);
+    if (taken.length) {
+      // clarity.gd asks for the thing a name holds that another making function made (a car inside the vehicles)
+      emit(0, '## A thing the play wrote down as made by one of these, for a name elsewhere that holds it (clarity.gd asks).');
+      emit(0, 'static func made_(maker: String):'); emit(1, 'match maker:');
+      for (const t of taken) emit(2, `${JSON.stringify(t)}: return ${MODULE.nested.find((T) => T.name === t).className}.new()`);
+      emit(1, 'return null'); emit(0, '');
+      header.splice(header.length - 1, 0, `## What ${taken.map((t) => t + '()').join(', ')} hold${taken.length === 1 ? 's' : ''} (${taken.map((t) => capturedNames[t].join(', ') || 'nothing').join('; ')}) is taken as the play wrote it down (made.json): their making hangs on what the code that builds the meshes worked out, and that code is not carried.`);
+      notes.push(`taken from the play, not carried as code: ${taken.map((t) => `${t}(): ${capturedNames[t].join(', ') || 'nothing'}`).join('; ')}`);
+    }
     if (moduleVars.size) header.push(...[...moduleVars.values()].map((m) => `static var ${m.name} = preload(${JSON.stringify(m.path)}).new()`), '');
   }
   for (const [a, b] of renamed) if (a !== b) notes.push(`"${a}" is GDScript's own word: written as "${b}"`);
   return { code: header.concat(lines).join('\n').replace(/\n+$/, '\n'), notes, fieldTypes: Object.fromEntries(fieldType),
-    uses: Object.fromEntries([...calledOf].map(([k, v]) => [k, [...v]])) };
+    uses: Object.fromEntries([...calledOf].map(([k, v]) => [k, [...v]])), captured: capturedNames };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
   const argv = process.argv.slice(2), flag = (k) => { const i = argv.indexOf(k); return i < 0 ? null : argv.splice(i, 2)[1]; };
   const modules = {}; for (let m; (m = flag('--module'));) { const [from, to] = m.split('='); modules[from] = to; }
-  const origin = flag('--from'), usesFile = flag('--uses');
+  const origin = flag('--from'), usesFile = flag('--uses'), madeFile = flag('--made'), madeAs = flag('--as');
   const className = flag('--class') || '', kept = flag('--keep'), keep = kept ? Object.fromEntries(kept.split(';').map((k) => { const [f, parts = ''] = k.split(':'); return [f, parts.split(',').filter(Boolean)]; })) : null;
   const [input, output] = argv;
   try {
-    const r = js2gd(fs.readFileSync(input, 'utf8'), { from: origin || input.split('/').slice(-3).join('/'), className, keep, modules });
+    // --made: of each making function of this file (--as, the name the play knows the file by), what its first thing
+    // holds: each name, and why it cannot be taken if it cannot (a function, a thing of a class of the scene's own)
+    let made = null;
+    if (madeFile) {
+      const m = JSON.parse(fs.readFileSync(madeFile, 'utf8')); made = { file: madeAs, held: {}, returned: {} };
+      const why = (v) => (v && typeof v === 'object' ? (v.$cannot ?? (m.objects[v.$]?.k === 'cannot' ? m.objects[v.$].why : null)) : null);
+      for (const inst of m.instances) { const [file, fnName] = inst.maker.split('#'); if (file !== madeAs || made.held[fnName]) continue;
+        made.held[fnName] = Object.fromEntries(Object.entries(inst.closure).map(([k, v]) => [k, why(v)])); made.returned[fnName] = Object.fromEntries(Object.entries(inst.returned).map(([k, v]) => [k, why(v)])); }
+    }
+    const r = js2gd(fs.readFileSync(input, 'utf8'), { from: origin || input.split('/').slice(-3).join('/'), className, keep, modules, made });
     fs.writeFileSync(output, r.code);
-    if (usesFile) fs.writeFileSync(usesFile, JSON.stringify(r.uses));
+    if (usesFile) fs.writeFileSync(usesFile, JSON.stringify({ ...r.uses, ...(Object.keys(r.captured).length ? { $captured: r.captured } : {}) }));
     console.log(`js2gd: ${input.split('/').pop()} (${fs.readFileSync(input, 'utf8').split('\n').length} lines) → ${output.split('/').pop()}, ${r.code.split('\n').length} lines` + (r.notes.length ? '\n  ' + r.notes.join('\n  ') : ''));
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;

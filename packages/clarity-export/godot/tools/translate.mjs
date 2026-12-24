@@ -70,7 +70,21 @@ const uses = (text, word) => new RegExp('\\b' + word + '\\b').test(text);
  * textures: name → { filter, wrap, mipmap }
  * Returns { code, uniforms: {name: glslType}, notes: [] }
  */
-export function translate(material, channels, textures = {}) {
+// A scene drawn through a lens (<Scene effects={createLens(…)}>): its shaders write light with range to spare, and the
+// lens brings the picture to the screen: its exposure, then its film curve. Godot's Compatibility renderer has no such
+// last step of its own that matches, so each shader does it for its own pixels (`lens`: { exposure, tone }). What the
+// lens adds around what is brighter than white (its glow) is not carried, and where two see-through things lie over
+// each other the curve is taken of each alone, not of their sum.
+const FILM = {
+  hill: ['vec3 clarity_film(vec3 c) {',
+    ' c = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777)) * (c / 0.6);',
+    ' c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);',
+    ' return clamp(mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602)) * c, 0.0, 1.0);',
+    '}'].join('\n'),
+  aces: 'vec3 clarity_film(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }',
+  none: 'vec3 clarity_film(vec3 c) { return clamp(c, 0.0, 1.0); }',
+};
+export function translate(material, channels, textures = {}, lens = null) {
   const v = program(material.vertex), f = program(material.fragment), notes = [];
   if (f.outs.length !== 1 || f.outs[0].type !== 'vec4') throw new Error('the fragment program should have one `out vec4`');
   const out = f.outs[0].name;
@@ -129,6 +143,12 @@ export function translate(material, channels, textures = {}) {
     '// A Clarity shader writes the colour the screen shows. Godot wants that only where its output is already the screen\'s',
     '// (the Compatibility renderer); elsewhere it wants linear light and turns it into the screen\'s colour itself.',
     'vec3 clarity_screen_to_linear(vec3 c) { c = max(c, vec3(0.0)); return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045))); }',
+    lens ? [
+      '// The scene is drawn through a lens: this shader writes light, and the lens\'s exposure and film curve bring it to the',
+      '// screen. Here each shader does that for its own pixels (the lens\'s glow is not carried).',
+      FILM[lens.tone] ?? FILM.hill,
+      `vec3 clarity_lens(vec3 c) { c = clarity_film(max(c, vec3(0.0)) * ${Number(lens.exposure ?? 1).toFixed(4)}); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }`,
+    ].join('\n') : '',
     background ? [
       '// The depth of the far plane, a hair nearer, as this renderer counts depth (its range and direction differ between renderers).',
       'float clarity_far_depth(mat4 inverse_projection) {',
@@ -156,7 +176,8 @@ export function translate(material, channels, textures = {}) {
     ...builtins(f, f.main),
     ` vec4 ${out} = vec4(0.0);`,
     f.main.replace(/\bgl_FragCoord\b/g, 'FRAGCOORD').replace(/\bgl_FrontFacing\b/g, 'FRONT_FACING').trim(),
-    ` ALBEDO = OUTPUT_IS_SRGB ? ${out}.rgb : clarity_screen_to_linear(${out}.rgb);`,
+    lens ? ` vec3 clarity_shown = clarity_lens(${out}.rgb);` : '',
+    ` ALBEDO = OUTPUT_IS_SRGB ? ${lens ? 'clarity_shown' : out + '.rgb'} : clarity_screen_to_linear(${lens ? 'clarity_shown' : out + '.rgb'});`,
     material.blend ? ` ALPHA = ${out}.a;` : '',
     '}',
     '',

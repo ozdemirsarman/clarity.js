@@ -24,9 +24,15 @@
 // screen, Clarity.tick) and has to come to the same values.
 // Beside the trace: the clips the sound code made while it played, as files (the export's sound), and which of the
 // scene's functions were never entered (V8's own count): what this trace does not hold.
-//   CLARITY_PLAY=… node --import ./tools/glue-register.mjs tools/trace-play.mjs <plan.json> <out.json> <notes.json> [sound dir]
+// And what the scene's making functions hold (made.json), written down once, as they left it and before the page
+// starts: a function that builds part of the scene and hands back {root, update, dispose} holds on to nodes, lists
+// and numbers its update() reads every frame. The code that built them is not carried to Godot (the meshes are data
+// already), so where js2gd cannot carry the making of a thing its per-frame code needs, the thing itself is taken
+// from here: every name such a function declares, with the drawing objects among them told by their place under
+// what the component draws, and a thing two names hold kept as one thing.
+//   CLARITY_PLAY=… node --import ./tools/glue-register.mjs tools/trace-play.mjs <plan.json> <out.json> <notes.json> [sound dir] [made.json]
 import fs from 'node:fs'; import path from 'node:path'; import inspector from 'node:inspector'; import { fileURLToPath } from 'node:url';
-const [planFile, out = 'game/play-trace.json', notesOut = 'out/play-found.json', soundDir = ''] = process.argv.slice(2);
+const [planFile, out = 'game/play-trace.json', notesOut = 'out/play-found.json', soundDir = '', madeOut = ''] = process.argv.slice(2);
 const plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
 const table = JSON.parse(fs.readFileSync(plan.page.table, 'utf8'));
 const found = JSON.parse(fs.readFileSync(plan.found, 'utf8'));
@@ -48,7 +54,8 @@ let [W, H] = plan.view;
 const dialogs = {}, nodes = {};
 const tagOf = (part) => table.parts[part]?.tag ?? '';
 const eventOf = (type, part, fields = {}) => {
-  const target = part ? { part, tag: tagOf(part), closest(sel) { return sel.split(',').some((s) => s.trim() === this.tag) ? this : null; }, setPointerCapture() {}, releasePointerCapture() {} } : null;
+  // an event with no part of its own (a key the window hears) has the page's body as its target, as in a browser
+  const target = { part: part || '', tag: part ? tagOf(part) : 'body', closest(sel) { return sel.split(',').some((s) => s.trim() === this.tag) ? this : null; }, setPointerCapture() {}, releasePointerCapture() {} };
   return Object.assign({ type, key: '', repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, clientX: 0, clientY: 0, button: 0, pointerId: 1, isPrimary: true, detail: 1, matches: false,
     target, currentTarget: target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} }, fields);
 };
@@ -56,12 +63,24 @@ const closeDialog = (p) => { if (!p.open) return; p.open = false; delete dialogs
 globalThis.window = { ...listen('window'), get innerWidth() { return W; }, get innerHeight() { return H; }, devicePixelRatio: 1 };
 globalThis.document = { ...listen('document'), get hidden() { return hidden; }, get visibilityState() { return hidden ? 'hidden' : 'visible'; },
   documentElement: { get lang() { return lang; }, set lang(v) { lang = v; } },
+  activeElement: null,
+  // a canvas a scene paints a picture on (a number plate): the picture itself is data the dump carried from the
+  // browser, so here it takes every stroke and gives back blank pixels of the right size
+  createElement(tag) {
+    if (String(tag).toLowerCase() !== 'canvas') return { style: {}, setAttribute() {}, appendChild() {}, remove() {} };
+    const pen = new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'getImageData' ? (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) })
+      : k === 'measureText' ? () => ({ width: 0 }) : /^create.*(Gradient|Pattern)$/.test(String(k)) ? () => ({ addColorStop() {} }) : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+    return { width: 300, height: 150, style: {}, getContext: () => pen, toDataURL: () => 'data:,' };
+  },
   querySelector(sel) {
-    if (!sel.startsWith('.')) return null;
-    const part = Object.keys(table.parts).find((p) => table.parts[p].classes.includes(sel.slice(1)));
+    // .class, or .class[open]: the part only while it is open (a dialog), as clarity_page.gd finds it
+    const m = /^\.([\w-]+)(\[open\])?$/.exec(sel.trim());
+    const part = m && Object.keys(table.parts).find((p) => table.parts[p].classes.includes(m[1]));
     if (!part) return null;
-    return (nodes[part] ??= { part, open: false, showModal() { this.open = true; dialogs[part] = this; refresh(); }, show() { this.showModal(); }, close() { closeDialog(this); } });
+    const node = (nodes[part] ??= { part, open: false, showModal() { this.open = true; dialogs[part] = this; refresh(); }, show() { this.showModal(); }, close() { closeDialog(this); }, focus() {}, blur() {} });
+    return m[2] && !node.open ? null : node;
   } };
+globalThis.location = { search: '', pathname: '/', hash: '', href: 'http://localhost/', origin: 'http://localhost' };
 globalThis.matchMedia = (q) => ({ media: q, matches: false, addEventListener() {}, removeEventListener() {} });
 globalThis.fetch = async () => ({ ok: true, blob: async () => ({}) });
 globalThis.createImageBitmap = async () => ({ width: 4, height: 4, close() {} });
@@ -74,6 +93,55 @@ const drain = () => new Promise((r) => setImmediate(r));       // what waits on 
 globalThis.setTimeout = (f, ms = 0) => { const h = { f, at: now + Math.max(Number(ms) || 0, 0), cleared: false }; waiting.push(h); return h; };
 globalThis.clearTimeout = (h) => { if (h) h.cleared = true; };
 const advance = (ms) => { const until = now + ms; for (;;) { let due = null; for (const w of waiting) if (!w.cleared && w.at <= until && (!due || w.at < due.at)) due = w; if (!due) break; now = due.at; waiting.splice(waiting.indexOf(due), 1); due.cleared = true; due.f(); } now = until; };
+
+// ── what the scene's making functions made and hold (glue-hooks.mjs tells of each as it ends) ──
+const madeLog = [], madeBy = new Map(), madeCount = {};
+globalThis.__clarityMade = (file, fn, returned, held) => {
+  const maker = file + '#' + fn, rec = { maker, n: (madeCount[maker] = (madeCount[maker] ?? -1) + 1), returned, held };
+  // a function that makes things hands back functions (update, dispose); one that hands back numbers is not one
+  if (!returned || typeof returned !== 'object' || !Object.values(returned).some((v) => typeof v === 'function')) return returned;
+  madeLog.push(rec); madeBy.set(returned, rec);
+  return returned;
+};
+async function writeMade(root) {
+  const GL = await import('@clarity-js/gl');
+  const ids = new Map(), objects = [], places = new Map();
+  const place = (node, at) => { places.set(node, at); (node.children ?? []).forEach((c, i) => place(c, [...at, i])); };
+  if (root) place(root, []);
+  const cannot = (why) => ({ $cannot: why });
+  const ser = (v) => {
+    if (v === undefined || v === null) return null;
+    const t = typeof v;
+    if (t === 'number') return Number.isFinite(v) ? v : { $n: String(v) };
+    if (t === 'string' || t === 'boolean') return v;
+    if (t !== 'object') return cannot(t === 'function' ? 'a function' : 'a ' + t);
+    if (ids.has(v)) return { $: ids.get(v) };
+    const id = objects.length, o = {}; ids.set(v, id); objects.push(o);
+    const all = (list) => Array.from(list, ser);
+    if (madeBy.has(v)) { const r = madeBy.get(v); o.k = 'made'; o.i = madeLog.indexOf(r); }
+    else if (v instanceof GL.Node) { o.k = 'node'; o.path = places.get(v) ?? null; o.name = v.name || ''; o.position = [...v.position]; o.rotation = [...v.rotation]; o.quaternion = v.quaternion ? [...v.quaternion] : null; o.scale = [...v.scale];
+      o.visible = !!v.visible; o.order = v.order ?? 0; o.cull = v.cull ?? null; o.material = ser(v.material); o.geometry = ser(v.geometry); o.children = all(v.children ?? []); }
+    else if (v instanceof GL.Geometry) { o.k = 'shape'; o.attributes = {}; for (const [k, a] of Object.entries(v.attributes ?? {})) if (a?.dynamic) o.attributes[k] = { data: ser(a.data) }; }
+    else if (v instanceof GL.Texture) { if (v.data instanceof Float32Array) { o.k = 'table'; o.width = v.width; o.height = v.height; o.data = Array.from(v.data); } else o.k = 'picture'; }
+    else if ('vertex' in v && 'fragment' in v && v.uniforms && typeof v.uniforms === 'object') { o.k = 'stuff'; o.uniforms = {}; for (const [k, u] of Object.entries(v.uniforms)) o.uniforms[k] = ser(u); }
+    else if (ArrayBuffer.isView(v)) { if (v.length > 65536) return (objects[id] = { k: 'cannot', why: `a table of ${v.length} numbers` }, { $: id }); o.k = 'floats'; o.v = Array.from(v); }
+    else if (Array.isArray(v)) { o.k = 'array'; o.v = all(v); }
+    else if (v instanceof Map) { o.k = 'map'; o.v = [...v].map(([a, b]) => [ser(a), ser(b)]); }
+    else if (v instanceof Set) { o.k = 'set'; o.v = all(v); }
+    else if (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null) { o.k = 'object'; o.v = {}; for (const [k, x] of Object.entries(v)) o.v[k] = ser(x); }
+    else { o.k = 'cannot'; o.why = typeof v.then === 'function' ? 'a promise' : `a ${v.constructor?.name || 'thing'} (not a plain table, a list or a drawing object)`; }
+    return { $: id };
+  };
+  const instances = madeLog.map((r) => {
+    const closure = {}, returned = {};
+    let held = {}; try { held = r.held(); } catch (e) { held = {}; }
+    for (const [k, x] of Object.entries(held)) closure[k] = ser(x);
+    if (r.returned && typeof r.returned === 'object') for (const [k, x] of Object.entries(r.returned)) if (typeof x !== 'function') returned[k] = ser(x);
+    return { maker: r.maker, n: r.n, self: ser(r.returned), closure, returned };
+  });
+  fs.writeFileSync(madeOut, JSON.stringify({ format: 'clarity-made', version: 1, instances, objects }));
+  return { instances: instances.length, objects: objects.length };
+}
 
 // ── the page, its components and the scene, tied together as the game's host ties them in Godot ──
 const A = await import(STAND['@clarity-js/audio']);
@@ -88,16 +156,26 @@ const api = { canvas: { get clientWidth() { return W; }, get clientHeight() { re
 const kids = {}, lastGiven = {};
 const data = (v) => { try { return JSON.stringify(v, (k, x) => (typeof x === 'function' ? undefined : x instanceof Set || x instanceof Map ? [...x] : x)) ?? 'null'; } catch { return '?'; } };
 function refresh() { for (const c of table.children) { const given = exp[c.fn](); const d = data(given); if (d !== lastGiven[c.part]) { lastGiven[c.part] = d; kids[c.part].props(given); } } }
-exp = Page();
-for (const c of table.children) { const given = exp[c.fn](); kids[c.part] = makers[c.tag](...c.params.map((p) => given[p])); }
-refresh();
-for (const k of Object.values(kids)) k.mount();
-exp.mount();
-refresh();
-const holder = kids[plan.holder];
-holder.created(api);
-await drain(); await drain();
-refresh();
+// the page made and started, as the game's host does it in Godot (its _start): the page, the components in it, their
+// onMount, then the scene handed to the one that holds it. `again`: the page was put away (a person left it and came
+// back): the one before it is gone with what it listened for and its open dialogs; what it kept in localStorage is not
+let madeNote = null, holder = null;
+async function open(again) {
+  if (again) { for (const k of Object.keys(listeners)) delete listeners[k]; for (const k of Object.keys(dialogs)) delete dialogs[k]; for (const k of Object.keys(nodes)) delete nodes[k]; for (const k of Object.keys(kids)) delete kids[k]; for (const k of Object.keys(lastGiven)) delete lastGiven[k]; }
+  exp = Page();
+  for (const c of table.children) { const given = exp[c.fn](); kids[c.part] = makers[c.tag](...c.params.map((p) => given[p])); }
+  // what was made, as the making functions left it (a picture they wait for has come: nothing in Godot waits for one)
+  if (madeOut && !again) { await drain(); await drain(); madeNote = await writeMade(kids[plan.holder]?.scene ?? null); }
+  refresh();
+  for (const k of Object.values(kids)) k.mount();
+  exp.mount();
+  refresh();
+  holder = kids[plan.holder];
+  holder.created(api);
+  await drain(); await drain();
+  refresh();
+}
+await open(false);
 
 // ── what the page is given: the doors of clarity_page.gd ──
 const skipped = found.skip.map((s) => s.part);
@@ -141,14 +219,18 @@ const alike = (a, b) => a.length === b.length && a.every((x, i) => x === b[i] ||
 const first = holder.scene ? drawn(holder.scene, '', new Map()) : new Map();
 const changing = new Set(), looks = [];          // the paths that ever differ from the first look; [record, Map of those seen so far]
 const steps = [];
-let seenBindings = {}, seenGiven = {}, seenOpen = '[]', cameraAt = 0, audioAt = 0, count = { camera: 0, audio: 0 };
+let seenBindings = {}, seenGiven = {}, seenOpen = '[]', seenKept = '{}', cameraAt = 0, audioAt = 0, count = { camera: 0, audio: 0 };
 function record(step, look) {
   const r = { s: step };
-  const b = {}; for (const x of table.bindings) { let v; try { v = exp[x.fn](); } catch { v = '!'; } v = JSON.parse(JSON.stringify(v ?? null)); if (JSON.stringify(v) !== JSON.stringify(seenBindings[x.fn])) { b[x.fn] = v; seenBindings[x.fn] = v; } }
+  // a binding on a part that is not there (its <when> says no) is not worked out, as Clarity does not: it has no value
+  const b = {}, away = new Set();
+  for (const x of table.bindings) { let v = null; if (!away.has(x.part)) { try { v = exp[x.fn](); } catch { v = '!'; } } if (x.kind === 'when' && !v) away.add(x.part);
+    v = JSON.parse(JSON.stringify(v ?? null)); if (JSON.stringify(v) !== JSON.stringify(seenBindings[x.fn])) { b[x.fn] = v; seenBindings[x.fn] = v; } }
   if (Object.keys(b).length) r.b = b;
   const p = {}; for (const c of table.children) { const d = data(exp[c.fn]()); if (d !== seenGiven[c.part]) { p[c.part] = JSON.parse(d); seenGiven[c.part] = d; } }
   if (Object.keys(p).length) r.p = p;
   const open = JSON.stringify(Object.keys(dialogs)); if (open !== seenOpen) { r.o = JSON.parse(open); seenOpen = open; }
+  const kept = JSON.stringify(Object.fromEntries(store)); if (kept !== seenKept) { r.k = JSON.parse(kept); seenKept = kept; }        // what the page keeps between visits (localStorage)
   if (camera.length > cameraAt) { r.c = camera.slice(cameraAt); count.camera += r.c.length; cameraAt = camera.length; }
   if (A.rec.calls.length > audioAt) { r.a = A.rec.calls.slice(audioAt); count.audio += r.a.length; audioAt = A.rec.calls.length; }
   if (A.rec.live.length) r.v = A.rec.live.map((v) => [v.sound.name, v.volume, v.rate, v.pan]);
@@ -188,6 +270,7 @@ async function play(step, look = false) {
     case 'blur': windowEvent('window', 'blur'); break;
     case 'hidden': hidden = step[1]; windowEvent('document', 'visibilitychange'); break;
     case 'resize': W = step[1]; H = step[2]; for (const r of [...resizers]) r.f?.([]); break;
+    case 'again': exp.cleanup(); for (const k of Object.values(kids)) k.cleanup(); await drain(); await open(true); break;
     default: throw new Error('no such step: ' + step[0]);
   }
   await drain();
@@ -222,14 +305,18 @@ for (const l of (found.later ?? []).filter((x) => x.open)) {         // a dialog
 const clicked = new Set();
 const shut = async () => { if (Object.keys(dialogs).length) { await wait(4); await tap('Escape', 2); await wait(4); } };
 const click = async (p, fields) => { clicked.add(p); await play(fields ? ['press', p, 'click', fields] : ['click', p]); };
-for (const k of keys) { await tap(k); await wait(between(6, 40)); await shut(); }
+// each click, then each key (a button that is there only at the start, like one that starts a game, is gone once a key has started it)
 for (const p of clickable) if (reachable(p)) { await click(p); await wait(between(6, 30)); if (!Object.keys(dialogs).some((d) => under(p, d))) await shut(); }
+for (const k of keys) { await tap(k); await wait(between(6, 40)); await shut(); }
 for (const p of clickable) if (reachable(p) && tagOf(p) === 'button') { await click(p, { detail: 0 }); await wait(30); await shut(); }     // a button pressed from the keyboard
 await shut();
 if (surface.length) for (const g of ['tap', 'drag', 'drag', 'swipe', 'swipe', 'swipe', 'cancel']) { await gestures[g](); await wait(between(10, 40)); }
 await play(['blur']); await wait(5); await play(['hidden', true]); await wait(20, true); await play(['hidden', false]); await wait(20);
 await play(['resize', 800, 1200]); await wait(40, true); await play(['resize', 1920, 1080]); await wait(40, true); await play(['resize', ...plan.view]); await wait(10);
 for (let n = 0; n < (plan.actions ?? 180); n++) {                    // then a long walk at random
+  // a part never clicked that can be clicked just now (a button that comes with a state of the game) is clicked while it is there
+  const due = clickable.filter((p) => !clicked.has(p) && reachable(p));
+  if (due.length) { await click(due[0]); await wait(between(1, 45)); continue; }
   const dice = random();
   if (dice < 0.42 && keys.length) { const k = pick(keys), fields = random() < 0.04 ? { ctrlKey: true } : undefined;
     if (random() < 0.15 && keys.length > 1) { const k2 = pick(keys); await play(['key', 'keydown', k]); await wait(between(2, 20)); await play(['key', 'keydown', k2]); await wait(between(2, 20)); await play(['key', 'keyup', k]); await wait(between(1, 12)); await play(['key', 'keyup', k2]); }
@@ -245,6 +332,7 @@ for (let n = 0; n < (plan.actions ?? 180); n++) {                    // then a l
 }
 await shut();
 for (const p of clickable) if (!clicked.has(p) && reachable(p)) { await click(p); await wait(between(6, 30)); await shut(); }      // what could not be reached before
+await play(['again']); await wait(60, true);                         // put away and made again: what it kept is read back
 await play(['resize', ...plan.view]); await wait(30, true);
 // the end: the page put away (its onCleanup, then its components'), and what that asks of the audio
 exp.cleanup(); for (const k of Object.values(kids)) k.cleanup();
@@ -254,7 +342,7 @@ await drain();
 // ── written out ──
 const watch = [...changing].sort();
 for (const [r, kept] of looks) r.w = watch.map((k) => kept.get(k) ?? first.get(k) ?? null);
-fs.writeFileSync(out, JSON.stringify({ format: 'clarity-play-trace', version: 1, seed, view: plan.view, step: STEP, ticks: tick, seconds: clock, lens: { aspect: 1, fov: 50 }, surface, lengths: A.rec.lengths, watch, steps }));
+fs.writeFileSync(out, JSON.stringify({ format: 'clarity-play-trace', version: 2, seed, view: plan.view, step: STEP, ticks: tick, seconds: clock, lens: { aspect: 1, fov: 50 }, surface, lengths: A.rec.lengths, watch, steps }));
 
 const clips = [];
 if (soundDir && A.rec.made.size) {

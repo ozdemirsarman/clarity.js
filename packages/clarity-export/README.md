@@ -57,7 +57,14 @@ The game's own Godot files are made from templates (`godot/templates/`), none of
 
 ## Status
 
-Stage 4 of 7. Afterglow Skate exports with nothing about the scene written by hand; its host, gamepad and `game.tscn`
+Stage 5 of 7, half done. Breakwater Run, a scene written another way, exports with no GDScript by hand: 642 steps
+of play (165.0 s: a race to its end, the best time kept, the page made again, the best time read back), 62,305 values
+and calls compared in Godot, none differ. What its making functions hold (the sections of the port, the parts of a
+car) is taken from the play (`made.json`), because the code that built them is not carried; `pilot/breakwater/` holds
+its app id and one pad button. Its lens's glow and the looks a worked-out class gives a part are not carried yet;
+Boreal is next.
+
+Afterglow Skate exports with nothing about the scene written by hand; its host, gamepad and `game.tscn`
 are made by the command, and so are the trace that holds its code to the JavaScript and the Godot test that plays it:
 826 steps and 10,668 frames of uneven length (167.9 s of the game's own time), 55,674 values and calls compared, none differ. In `pilot/skate/clarity.export.json` are
 left the pad's buttons the source cannot say, the app's id, and one test of the scene's own (the clips playing for

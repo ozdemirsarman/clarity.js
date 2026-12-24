@@ -221,6 +221,9 @@ func make(e: Dictionary, parent: Control, inside: Array, is_page: bool, lean: fl
 		var part := String(e.part)
 		node.set_meta("part", part)
 		node.set_meta("parent_part", part.get_base_dir())
+		# a part there is several of (the rows of a <list>): its place among them
+		if e.get("row") != null:
+			node.set_meta("row", int(e.row))
 		by_part[part] = node
 	# how far the part's own transform moves it (translateX(-50%)): a `left:` worked out later is measured from there
 	if e.get("shift") != null:

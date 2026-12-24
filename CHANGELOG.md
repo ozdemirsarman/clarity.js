@@ -8,6 +8,53 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `clarity export godot`, stage 5, first half: Breakwater Run (`@clarity-js/export`, not published yet)
+- **A second scene, written another way, is carried with no GDScript by hand.** Breakwater Run (a race: its loop in
+  the page, a best time kept in `localStorage`, a lens, code from four other scenes' folders) exports with one
+  command. In Godot the game was given the play's 642 steps (165.0 s of its own time: a race run to its end, the
+  best time kept, the page put away and made again, the best time read back): 51,281 values of the page, 4,828
+  calls on the camera, 708 on the audio and 5,488 things the code changes on what is drawn compared, none differ
+  (the largest gap 5e-15). With `localStorage` made to forget, the test fails where the page is made again.
+- **What a making function holds is taken from the play.** A function that builds part of a scene and hands back
+  `{root, update, dispose}` holds on to nodes, lists and numbers its `update()` reads every frame. In Breakwater Run
+  their making hangs on what the code that builds the meshes worked out (which section of the port got a lamp, the
+  parts of a car another file made), and that code is not carried. So where js2gd cannot carry the making, the
+  play writes down what each such function holds as it left it (`made.json`: a drawing object by its place under
+  what the component draws, a thing two names hold kept as one thing), the function becomes a class that starts
+  with `Clarity.made(…)`, and only its kept code is code. A thing held that another making function made (the car
+  inside the vehicles) takes that function's file along. A file js2gd can carry whole is carried as before:
+  Afterglow Skate's seven files are byte for byte what they were.
+- **More of a page is carried:** `computed x=…` (a function, its uses calls), `effect{…}` (run when the component is
+  made and when it is handed its props; one that reads the component's own state is refused), `<list>` (one part
+  for all its rows; a binding on it gives a value for each row), a function written in the markup
+  (`onGraphics={value=>…}`). A binding on a part that is not there (its `<when>` says no) is not worked out, as
+  Clarity does not: it has no value.
+- **What a page keeps between visits:** `localStorage` is a file in the game's own `user://` folder. The play of
+  every scene now ends with the page put away and made again (`again`), and Godot reads what was kept from its
+  file, not from what the run remembers.
+- **The page is tried with the scene's own rules**, not with stand-ins for them: a page whose whole state is a run
+  of the race is found as it is. A page without a `data-mode` is live when the part that is there only while it
+  loads goes; a part that comes with the game and not by itself (the clock of a race, its result) is brought about
+  in the browser as the play brought it about, and measured then; a part there is several of is told by its row.
+- **js2gd, new rules:** `const {a, b} = x`; `.find()`; `Number.isFinite/isNaN/isInteger`; `Number(x)` of anything;
+  `Array.from({length}, f)`, `Array.from(x)`, `Array.isArray`; `a || list[0]` with nothing at 0; `localStorage`;
+  `location`, `new URLSearchParams`; `document.activeElement`; `import.meta.env`; a value of another carried file
+  (`spacing` of `./race.js`); `x?.f()` after a plain call; a thing another file's function made and only its
+  methods are called; a class of the file's own left behind.
+- **The scene:** pictures painted in code (`rgba8`: a number plate drawn on a canvas); one mesh drawn with two
+  materials; meshes and materials on nodes without a name; a stand-in's turn and size reach its node. A scene drawn
+  through a lens (`createLens`) has the lens's exposure and film curve in each of its shaders; **its glow is not
+  carried.** The game's title is the page's own `<h1>` where a `<Scene label>` is a sentence.
+- **Held to stage 4:** Afterglow Skate with the changed tools: the same seven code files, host, gamepad and
+  `game.tscn`, byte for byte; over 822 steps (161.7 s, now with the page made again) 43,514 values of the page,
+  8,200 calls on the camera, 994 on the audio and 3,750 things drawn, none differ; the stage 4 project run with
+  the new code and runtime draws the 5.3 s picture pixel for pixel as before.
+- **Not there yet:** Boreal (the second scene of this stage). Of Breakwater Run: the lens's glow; what a class that
+  is worked out makes of a part (the rev counter's bars stay as they were measured); the look was not compared
+  part by part (`--compare`): the whole 1280×800 picture at rest differs from the browser's in 5.2% of its pixels
+  by more than 32 of 255. The trace looks at what is drawn every few steps, so a change of one metre in when a
+  section of the port shows was not caught by it (a change in a turn or a place was).
+
 ### `clarity export godot`, stage 4: one trace for any scene (`@clarity-js/export`, not published yet)
 - **The scene is played, not timed by hand.** `tools/trace-play.mjs` runs the page's script with the components in
   it and every file they reach, as they are (the rules, the per-frame code, the sound code), without a browser, and

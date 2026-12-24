@@ -51,6 +51,34 @@ class Media:
 	func removeEventListener(_type: String, f: Callable) -> void:
 		heard.erase(f)
 
+## location: a page's address. A game has none: nothing comes after a ? (search), and its path is "/".
+class Location:
+	extends RefCounted
+	var search := ""
+	var pathname := "/"
+	var hash := ""
+	var href := "/"
+	var origin := ""
+	var host := ""
+static var location := Location.new()
+
+## new URLSearchParams(text): what comes after the ? of an address, name by name (has, get)
+class Query:
+	extends RefCounted
+	var held := {}
+	func _init(text: Variant = "") -> void:
+		for pair in str(text).trim_prefix("?").split("&", false):
+			var at: int = pair.find("=")
+			held[pair.substr(0, at).uri_decode() if at >= 0 else pair.uri_decode()] = pair.substr(at + 1).uri_decode() if at >= 0 else ""
+	func has(name: Variant) -> bool:
+		return held.has(str(name))
+	func get_(name: Variant) -> Variant:
+		return held.get(str(name))
+
+## document.activeElement: the part that holds the focus. Nothing does here: keys reach the page whatever was pressed last.
+static func focused() -> Variant:
+	return null
+
 ## An event as the page's functions read it: a browser event's fields, filled from Godot's input.
 class PageEvent:
 	extends RefCounted
@@ -104,6 +132,11 @@ class Part:
 		page.open_dialog(self)
 	func close() -> void:
 		page.close_dialog(self)
+	## a part asked to take the focus: keys reach the page whatever holds it, so nothing to do
+	func focus(_how: Variant = null) -> void:
+		pass
+	func blur() -> void:
+		pass
 
 # ── the running page ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -111,6 +144,7 @@ var page: Control                    # page.tscn
 var component                        # the page's script, as js2gd carried it
 var table := {}                      # <page>-bindings.json
 var nodes := {}                      # part → its node
+var rows := {}                       # a part there is several of (the rows of a <list>) → its nodes, in their order
 var children := {}                   # part → the component made there (<World …/>)
 var attrs := {}                      # part → {attribute: value}, as the bindings left them
 var shown := {}                      # part → whether its <when> lets it be there
@@ -150,7 +184,14 @@ func setup(scene: PackedScene, bindings_path: String, script_instance, makers: D
 	looked = false
 	for n in page.find_children("*", "Control", true, false):
 		if n.has_meta("part"):
-			nodes[String(n.get_meta("part"))] = n
+			var named := String(n.get_meta("part"))
+			nodes[named] = n
+			if n.has_meta("row"):
+				if not rows.has(named):
+					rows[named] = []
+				rows[named].append(n)
+	for named in rows:
+		rows[named].sort_custom(func(a, b): return int(a.get_meta("row")) < int(b.get_meta("row")))
 	states = page.get_meta("states", [])
 	for n in page.find_children("*", "Control", true, false):
 		for k in n.get_meta_list():
@@ -230,12 +271,12 @@ func wire(ev: Dictionary) -> void:
 func event_of(type: String, part: String, fields := {}) -> PageEvent:
 	var e := PageEvent.new()
 	e.type = type
-	if part != "":
-		var t := Target.new()
-		t.part = part
-		t.tag = String(table.parts[part].tag) if table.parts.has(part) else ""
-		e.target = t
-		e.currentTarget = t
+	# an event with no part of its own (a key the window hears) has the page's body as its target, as in a browser
+	var t := Target.new()
+	t.part = part
+	t.tag = (String(table.parts[part].tag) if table.parts.has(part) else "") if part != "" else "body"
+	e.target = t
+	e.currentTarget = t
 	for k in fields:
 		e.set(k, fields[k])
 	return e
@@ -342,9 +383,12 @@ static func dom_key(e: InputEventKey) -> String:
 # ── a dialog ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 func find(selector: String) -> Variant:
+	# .class, or .class[open]: the part only while it is open (a dialog)
+	selector = selector.strip_edges()
 	if not selector.begins_with("."):
 		return null
-	var cls := selector.substr(1)
+	var only_open := selector.ends_with("[open]")
+	var cls := selector.substr(1).trim_suffix("[open]")
 	for p in table.parts:
 		if cls in table.parts[p].classes:
 			if not parts.has(p):
@@ -352,7 +396,7 @@ func find(selector: String) -> Variant:
 				made.part = p
 				made.page = self
 				parts[p] = made
-			return parts[p]
+			return null if only_open and not parts[p].open else parts[p]
 	return null
 
 func open_dialog(p: Part) -> void:
@@ -376,21 +420,41 @@ func refresh() -> void:
 	var all := not looked or not table.has("state")
 	looked = true
 	var any := all
+	var back := {}       # parts whose <when> has just let them be there again: what is bound on them is worked out anew
 	for b in table.bindings:
-		if not all and not reads_changed(b, changed):
+		var part := String(b.part)
+		# a binding on a part that is not there (its <when> says no) is not worked out, as Clarity does not: it has
+		# no value until the part is there again (the table lists a part's <when> before what else is bound on it)
+		if b.kind != "when" and not shown.get(part, true):
+			if values.get(b.fn) != null:
+				values[b.fn] = null
+			continue
+		if not all and not reads_changed(b, changed) and not back.has(part):
 			continue
 		any = true
 		var v = component.call(b.fn)
 		values[b.fn] = v
-		var part := String(b.part)
+		if b.kind == "when" and JS.truthy(v) and not shown.get(part, true):
+			back[part] = true
+		# a binding on the rows of a <list> gives a value for each row, in their order
+		var each: Array = rows.get(part, []) if b.get("rows", false) and v is Array else []
 		match String(b.kind):
-			"text": put_words(part, int(b.slot), JS.text(v))
+			"text":
+				if b.get("rows", false):
+					for i in mini(each.size(), v.size()):
+						put_words_on(each[i], int(b.slot), JS.text(v[i]))
+				else:
+					put_words(part, int(b.slot), JS.text(v))
 			"when": shown[part] = JS.truthy(v)
 			"attr":
 				if not attrs.has(part):
 					attrs[part] = {}
 				attrs[part][String(b.name)] = v
-				put_attribute(part, String(b.name), v)
+				if b.get("rows", false):
+					for i in mini(each.size(), v.size()):
+						put_attribute_on(each[i], String(b.name), v[i])
+				else:
+					put_attribute(part, String(b.name), v)
 	for c in table.children:
 		if not all and not reads_changed(c, changed):
 			continue
@@ -424,8 +488,10 @@ static func reads_changed(entry: Dictionary, changed: Dictionary) -> bool:
 
 func put_words(part: String, slot: int, text: String) -> void:
 	var node: Control = nodes.get(part)
-	if node == null:
-		return
+	if node != null:
+		put_words_on(node, slot, text)
+
+func put_words_on(node: Control, slot: int, text: String) -> void:
 	var label := node.get_node_or_null("Words" if slot == 0 else "Words%d" % (slot + 1)) as Label
 	if label and label.text != text:
 		var room: Variant = label.get_meta("reflow") if label.has_meta("reflow") else null
@@ -459,8 +525,10 @@ static func shift(node: Control, edges: Array, parent: Array) -> void:
 
 func put_attribute(part: String, name: String, v: Variant) -> void:
 	var node: Control = nodes.get(part)
-	if node == null:
-		return
+	if node != null:
+		put_attribute_on(node, name, v)
+
+func put_attribute_on(node: Control, name: String, v: Variant) -> void:
 	match name:
 		"disabled":
 			var press := node.get_node_or_null("Press") as Button
@@ -474,6 +542,18 @@ func put_attribute(part: String, name: String, v: Variant) -> void:
 			# left: n% — the part's place across what it sits in, less its own shift (translateX(-50%))
 			for rule in JS.text(v).split(";"):
 				var pair := rule.split(":")
+				# width: n% — the part as wide as that share of what it sits in, from the edge it is held to (a bar that fills)
+				if pair.size() == 2 and pair[0].strip_edges() == "width" and pair[1].strip_edges().ends_with("%"):
+					var within := node.get_parent() as Control
+					var wide := pair[1].strip_edges().trim_suffix("%").to_float() / 100.0 * within.size.x
+					if node.anchor_left == node.anchor_right:
+						if node.anchor_left >= 1.0:
+							node.offset_left = node.offset_right - wide
+						else:
+							node.offset_right = node.offset_left + wide
+					else:
+						node.anchor_right = node.anchor_left
+						node.offset_right = node.offset_left + wide
 				if pair.size() == 2 and pair[0].strip_edges() == "left" and pair[1].strip_edges().ends_with("%"):
 					var parent := node.get_parent() as Control
 					var width := node.offset_right - node.offset_left

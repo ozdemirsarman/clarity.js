@@ -12,6 +12,11 @@
 //        STATES="name@how to go there@how to come back;…" (`click <selector>` or `key <key>`): the page in another
 //        state (paused, sound on, cinema, Turkish): what changed in the markup to bring it about, which parts went or
 //        came, which moved or changed size, and the pictures that look different then
+//        PLAY=<play-trace.json>: a part that only shows now and then and does not come by itself within a while (the
+//        clock of a race, its result) is brought about as the play brought it about: the trace's keys, clicks and
+//        time are given to the page here until the part shows
+// A part there is several of (the rows of a <list>: all have one part name) is told apart by its place among them
+// (`row`), in its name and in its picture's file.
 import fs from 'node:fs'; import path from 'node:path';
 const CLARITY = process.env.CLARITY_REPO || '/home/claude/clarity-dev';
 const { chromium } = await import(CLARITY + '/node_modules/playwright/index.mjs');
@@ -32,7 +37,9 @@ page.on('pageerror', e => console.log('pageerror', e.message));
 await page.clock.install();
 const still = async (f) => { const t = await page.evaluate(() => Date.now()); await page.clock.pauseAt(t + 1); try { return await f(); } finally { await page.clock.resume(); } };
 await page.goto(s.url + '/demos/' + page_ + '.html');
-await page.waitForFunction(() => document.querySelector('[data-mode]')?.dataset.mode === 'live', null, { timeout: 240000, polling: 300 });
+// live: the page's data-mode says so; or, for a page without one (LIVE="gone:<selector>"), the part that is there only
+// while it loads has gone and the scene is drawn
+await page.waitForFunction((live) => (live.startsWith('gone:') ? !document.querySelector(live.slice(5)) && !!document.querySelector('.clarity-scene')?.__glscene : document.querySelector('[data-mode]')?.dataset.mode === 'live'), process.env.LIVE || '', { timeout: 240000, polling: 300 });
 await page.evaluate(() => document.fonts.ready);
 await page.addStyleTag({ content: `.__shoot, .__shoot *{visibility:hidden!important;transition:none!important;animation:none!important}
 html.__shoot, html.__shoot body{background:transparent!important}
@@ -108,7 +115,7 @@ let shots = 0;
 // its left and right edges as so many pixels for each pixel the words grew. A row of buttons in a flex box moves
 // along, a box that hugs its words grows to the side it is held to; the runtime does the same with the words it puts.
 async function reflowOf(e) {
-  if (!e.part) return;
+  if (!e.part || e.row != null) return;
   for (const t of e.texts) {
     if (t.baked || t.lines > 1 || !t.font) continue;
     t.reflow = await still(() => page.evaluate(([part, slot]) => {
@@ -130,8 +137,10 @@ async function reflowOf(e) {
     if (!t.reflow) delete t.reflow;
   }
 }
-// a part is found by its part name where it has one, else by the number the walk gave it
-const where = (e) => (e.part ? `[data-part="${e.part}"]` : '.__n' + e.id);
+// a part is found by its part name where it has one of its own, else by the number the walk gave it
+const where = (e) => (e.part && e.row == null ? `[data-part="${e.part}"]` : '.__n' + e.id);
+// the rows of a <list> share a part name: each gets its place among them
+const rowsOf = (list) => { const seen = new Map(); for (const e of list) if (e.part) seen.set(e.part, (seen.get(e.part) ?? 0) + 1); const at = new Map(); for (const e of list) if (e.part && seen.get(e.part) > 1) { e.row = at.get(e.part) ?? 0; at.set(e.part, e.row + 1); } return list; };
 async function shoot(sel, name, withText) { return still(() => shoot_(sel, name, withText)); }
 async function shoot_(sel, name, withText) {
   const box = await page.evaluate(([sel, withText]) => { const e = document.querySelector(sel); if (!e) return null; document.documentElement.classList.add('__shoot'); e.classList.add('__it'); if (!withText) e.classList.add('__notext'); const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }, [sel, withText]);
@@ -156,13 +165,13 @@ async function mark(rootSel, skip, list, from) {
 }
 // a part's name: the last step of its part name (an export build), else its first class without the prefix, or its tag
 const nameOf = (e, used) => {
-  if (e.part) return e.part.split('/').pop();
+  if (e.part) return e.part.split('/').pop() + (e.row != null ? '_' + e.row : '');
   let n = (e.cls.find(c => !c.startsWith('__')) || e.tag).replace(/^[a-z]+-/, ''); n = n.replace(/(^|[-_ ])(\w)/g, (_, a, b) => b.toUpperCase()); let k = n, i = 2; while (used.has(k)) k = n + i++; used.add(k); return k;
 };
-const fileOf = (e) => (e.part ? e.part.replace(/\//g, '.') : e.name);
+const fileOf = (e) => (e.part ? e.part.replace(/\//g, '.') + (e.row != null ? '.' + e.row : '') : e.name);
 
 const used = new Set();
-const els = await walk(rootSel, SKIP, null);
+const els = rowsOf(await walk(rootSel, SKIP, null));
 await mark(rootSel, SKIP, els.map(e => e.id));
 for (const e of els) { e.name = nameOf(e, used); if (e.photo || e.photoText) e.picture = await shoot(where(e), fileOf(e), !!e.photoText); if (e.photoText) e.texts = e.texts.map(t => ({ ...t, baked: true })); }
 for (const e of els) await reflowOf(e);
@@ -173,7 +182,7 @@ const known = new Set(els.map(e => e.part).filter(Boolean));
 const later = [];
 async function takeLater(flag, why) {
   await unmark();
-  const now = await walk(rootSel, SKIP, flag); await mark(rootSel, SKIP, now.map(e => e.id));
+  const now = rowsOf(await walk(rootSel, SKIP, flag)); await mark(rootSel, SKIP, now.map(e => e.id));
   const found = now.filter(e => e.flagged && !(e.part && known.has(e.part)));
   for (const e of found) {
     e.name = nameOf(e, used); e.sometimes = true; if (why) e.state = why;
@@ -189,10 +198,37 @@ async function takeLater(flag, why) {
   await unmark(); await mark(rootSel, SKIP, els.map(e => e.id));
   return found;
 }
-for (const L of LATER) {
+// those that come by themselves (a caption) are waited for together for a while, each written down when it shows
+const coming = LATER.filter(L => !L.open), came = new Set();
+const takeShown = async () => {
+  const shown = await page.evaluate((sels) => sels.filter((q) => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; }), coming.filter(L => !came.has(L.sel)).map(L => L.sel));
+  for (const q of shown) { came.add(q); try { await takeLater(q, null); } catch (err) { console.log('later: ' + q + ' could not be written down (' + err.message.split('\n')[0] + ')'); } }
+};
+for (const until = Date.now() + 30000; coming.some(L => !came.has(L.sel)) && Date.now() < until;) { await takeShown(); if (coming.some(L => !came.has(L.sel))) await page.waitForTimeout(100); }
+// and those that did not: brought about as the play brought them about (its keys, its clicks, its time)
+if (coming.some(L => !came.has(L.sel)) && process.env.PLAY && fs.existsSync(process.env.PLAY)) {
+  const trace = JSON.parse(fs.readFileSync(process.env.PLAY, 'utf8')), keyOf = (k) => (k === ' ' ? 'Space' : k);
+  let given = 0;
+  for (const r of trace.steps) {
+    if (!coming.some(L => !came.has(L.sel))) break;
+    const st = r.s;
+    try {
+      if (st[0] === 'time') await page.clock.runFor(Math.max(1, Math.round(st[1] * (st.length > 3 ? st[2] / st[3] : trace.step) * 1000)));
+      else if (st[0] === 'key' && !st[3]) { if (st[1] === 'keydown') await page.keyboard.down(keyOf(st[2])); else await page.keyboard.up(keyOf(st[2])); }
+      else if (st[0] === 'click') { const q = `[data-part="${st[1]}"]`; if (await page.evaluate((q) => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0 && !e.disabled; }, q)) await page.click(q, { timeout: 1000, force: true }); }
+      else if (st[0] === 'again' || st[0] === 'end') break;
+      else continue;
+    } catch (err) { console.log('play: ' + JSON.stringify(st) + ' could not be given (' + err.message.split('\n')[0] + ')'); }
+    given++;
+    await takeShown();
+  }
+  console.log(`played ${given} steps of the trace for the parts that come with the game: ${coming.filter(L => came.has(L.sel)).length} of ${coming.length} showed`);
+}
+for (const L of coming) if (!came.has(L.sel)) console.log('later: ' + L.sel + ' did not show');
+for (const L of LATER.filter(L => L.open)) {
   try {
-    if (L.open) await page.click(L.open);
-    await page.waitForSelector(L.sel, { timeout: 30000, state: 'visible' }); await page.waitForTimeout(L.open ? 300 : 0);
+    await page.click(L.open);
+    await page.waitForSelector(L.sel, { timeout: 30000, state: 'visible' }); await page.waitForTimeout(300);
     await takeLater(L.sel, null);
     if (L.close) { await page.click(L.close); await page.waitForTimeout(300); }
   } catch (err) { console.log('later: ' + L.sel + ' did not show (' + err.message.split('\n')[0] + ')'); }

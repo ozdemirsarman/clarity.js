@@ -14,7 +14,9 @@ const browser = await chromium.launch(process.env.CHROME ? { executablePath: pro
 const page = await browser.newPage({ viewport: { width: W, height: H } });
 page.on('pageerror', e => console.log('pageerror', e.message));
 await page.goto(s.url + '/demos/' + page_ + '.html');
-await page.waitForFunction(() => document.querySelector('[data-mode]')?.dataset.mode === 'live', null, { timeout: 240000, polling: 300 });
+// live: the page's data-mode says so; or, for a page without one (LIVE="gone:<selector>"), the part that is there only
+// while it loads has gone and the scene is drawn
+await page.waitForFunction((live) => (live.startsWith('gone:') ? !document.querySelector(live.slice(5)) && !!document.querySelector('.clarity-scene')?.__glscene : document.querySelector('[data-mode]')?.dataset.mode === 'live'), process.env.LIVE || '', { timeout: 240000, polling: 300 });
 if (WAIT) await page.waitForTimeout(WAIT);
 if (PAUSE) { await page.click(PAUSE); await page.waitForTimeout(400); }
 const dump = await page.evaluate(async () => {
