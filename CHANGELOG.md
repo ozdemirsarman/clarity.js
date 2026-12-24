@@ -8,6 +8,26 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `clarity export godot`: the lens (`@clarity-js/export`, not published yet)
+- **A scene drawn through a lens is drawn through one in Godot.** `createLens()` adds the scene's light up first,
+  lets what is brighter than white glow, and takes the film curve of the sum. Until now each shader took the curve
+  of its own pixels and there was no glow: where lights lie over each other they came out wrong. The exporter now
+  puts a `Lens` node in the scene (`clarity_lens.gd`), beside its camera: the scene is drawn as light into a viewport
+  that holds it (`use_hdr_2d`), the glow goes down its chain of smaller pictures and up again, and one step over the
+  whole picture takes exposure, film curve, vignette and grain. Its three shaders (`lens/`) are the steps of
+  `packages/clarity-gl/src/fx.js`; a test holds the glow's to that source word for word. Its numbers are the ones found in
+  the scene and can be changed on the node, also while it runs. A lens's own `passes` are still not carried (the
+  report says so).
+- **Measured against the browser's picture** (a Mac, Godot 4.6.3, 1280×800, the scene alone; a pixel counts when it is
+  more than 32 of 255 away): Breakwater Run 0.4% (2.8% before). The lamps' halos and the tail lights' red on the wet
+  road, both off before, match; what is left is edges and the lettering on the containers. With its page at rest 2.4%
+  (4.0% before). All three scenes play as before (0 differ), and Afterglow Skate and Rose Meridian, which have no
+  lens, are the same pixel for pixel.
+- **In Godot's editor** no lens runs, and the shaders take the curve of their own pixels as before (the same picture
+  as before, pixel for pixel). Checked by a script: the glow is of the picture being shown, not of the one before it;
+  the pictures follow the window's size; with the node taken away the window draws the scene by itself again. It
+  costs: 300 pictures a second against 375 on that Mac with nothing holding it back. Forward+ and Mobile were not tried.
+
 ### `clarity export godot`: the picture, looked at (`@clarity-js/export`, not published yet)
 - **Rose Meridian's dark sky, found.** Godot's Compatibility renderer takes the colour a shader writes to linear
   light and back by two short formulas (`srgb_to_linear` and `linear_to_srgb` in its
@@ -37,14 +57,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Fixed on the way.** `dump-ui` found a part again by a class it gave it; a part whose class the markup works out
   has its classes written anew whenever that changes, and lost it: 18 of the gauge's 20 bars had no picture at
   all. The number is an attribute now.
-- **The lens, found but not built.** A scene drawn through a lens adds its light up first and takes the film curve
-  of the sum; here each shader takes it of its own pixels, and the glow is missing. In Breakwater Run's picture the
-  lamps' halos are brighter than in the browser and the tail lights' red on the wet road is fainter (seen and
-  measured; which of the two causes each has was not taken apart). Godot's own glow goes through the same two formulas
-  again and darkens the picture. What would do it was measured: a `SubViewport` with `use_hdr_2d` holds light as it
-  is in this renderer (a colour meant as 2.0 stays 2.0; sixteen of 0.25 added are 4.0; 0.5 and three of 1.0 are
-  3.5), so the scene can be drawn there as light and the lens be one last step over it. That is the next thing.
-- **Not there yet:** the lens (above). Rose Meridian's slider is Godot's own, not the page's look of one. Nobody
+- **Not there yet:** Rose Meridian's slider is Godot's own, not the page's look of one. Nobody
   has played any of the three with a gamepad.
 
 ### `clarity export godot`, stage 5, second half: Rose Meridian (`@clarity-js/export`, not published yet)

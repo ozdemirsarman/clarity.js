@@ -133,6 +133,8 @@ export function discoverScene(sceneDir, { repo, page = 'Experience.clarity' } = 
         const o = arg.type === 'ObjectExpression' ? arg : arg.expressions?.[0] ?? arg;
         lens = { exposure: 1, bloom: 0.5, threshold: 1, tone: 'hill' };
         if (o?.type === 'ObjectExpression') for (const p of o.properties) { if (p.type !== 'Property' || p.value.type !== 'Literal') { if (p.key?.name === 'passes') notes.push(`${drawn.rel}: the lens has passes of its own: they are not carried`); continue; } lens[p.key.name ?? p.key.value] = p.value.value; }
+        const dpr = /<Scene\b[^>]*?\bdpr=\{\s*([\d.]+)\s*\}/.exec(text)?.[1];      // how the glow counts pixels: it reaches a number of halvings
+        if (dpr) lens.dpr = Number(dpr);
         from.lens = `createLens({…}) in ${drawn.rel}`;
       } catch { notes.push(`${drawn.rel}: createLens(…) could not be read: the lens is not carried`); }
     }

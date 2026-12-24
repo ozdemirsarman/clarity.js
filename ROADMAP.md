@@ -716,9 +716,9 @@ after it, from the same in-between files.
   hands on is read as the component it draws; the rows of a list take clicks, a slider is set, keys a handler only
   asks about are played. The pictures, looked at and measured against the browser's: what Godot's Compatibility
   renderer does to a written colour is undone (Rose Meridian's sky: 0.1% of its pixels away, 29% before), and the
-  looks a worked-out class gives a part are carried (Breakwater Run's rev gauge). Its lens is not carried as one
-  yet: a viewport that holds light in that renderer was measured to work, the lens over it is to be built. Next,
-  stage 6: the known gaps, counted over the
+  looks a worked-out class gives a part are carried (Breakwater Run's rev gauge). Its lens is one in Godot
+  too: the scene drawn as light, its glow, the film curve over the whole picture (0.4% of the scene's pixels away,
+  2.8% before). Next, stage 6: the known gaps, counted over the
   site's scenes. What the pilot already shows it must
   handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
   colours are written for the screen in one renderer and as linear light in the others; more than four

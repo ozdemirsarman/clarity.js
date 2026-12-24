@@ -23,7 +23,7 @@ import { exportGodot, parseArgs, main, STEPS } from '../../packages/clarity-expo
 import { padOf, suggestPad } from '../../packages/clarity-export/src/host.js'
 import { readThrough } from '../../packages/clarity-export/src/wrapper.js'
 import { classesPlayed } from '../../packages/clarity-export/src/godot.js'
-import { translate, compatibilityShows, compatibilityMeant } from '../../packages/clarity-export/godot/tools/translate.mjs'
+import { translate, lensShaders, compatibilityShows, compatibilityMeant } from '../../packages/clarity-export/godot/tools/translate.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '../..')
@@ -196,7 +196,7 @@ test('Breakwater Run: computed values, a list, an effect, a best time kept, and 
   assert.deepEqual(f.ui.states, [])
   assert.deepEqual(f.ui.tried.keys, [' ', 'Enter', 'p', 'Escape', 'r', 'ArrowUp', 'w', 'ArrowDown', 's', 'ArrowLeft', 'a', 'ArrowRight', 'd'])
   assert.deepEqual(f.host.pad.pad, { A: ' ', stick: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'], Start: 'p' })
-  assert.deepEqual(f.lens, { exposure: 1.12, bloom: 0.2, threshold: 0.91, tone: 'hill', levels: 3, samples: 1, from: 'createLens({…}) in World.clarity' })
+  assert.deepEqual(f.lens, { exposure: 1.12, bloom: 0.2, threshold: 0.91, tone: 'hill', levels: 3, samples: 1, dpr: 1.25, from: 'createLens({…}) in World.clarity' })
   // the page's table: the rows of the <list> have one part and one binding, which gives a value for each row
   const table = JSON.parse(fs.readFileSync(path.join(dir, 'work/game/page-bindings.json'), 'utf8'))
   assert.deepEqual(table.bindings.filter((b) => b.rows).map((b) => [b.part, b.kind, b.name]), [['bw/foot/gauges/revs/hot', 'attr', 'class']])
@@ -337,6 +337,35 @@ test('the picture: what Godot\'s Compatibility renderer does to a written colour
   assert.match(made.code, /ALBEDO = OUTPUT_IS_SRGB \? clarity_screen_as_meant\(pixel\.rgb\) : clarity_screen_to_linear\(pixel\.rgb\);/)
   assert.match(made.code, /for \(int i = 0; i < 3; i\+\+\) \{ x -= \(x \* \(x \* \(x \* 0\.305306011 \+ 0\.682171111\) \+ 0\.012522878\) - light\) \/ \(x \* \(x \* 0\.915918033 \+ 1\.364342222\) \+ 0\.012522878\); \}/)
   assert.match(made.code, /ALPHA = 1\.0;/)
+})
+
+test('the lens: a scene drawn through one writes its light, and the lens\'s own shaders are the steps of fx.js', () => {
+  const scene = { vertex: 'in vec3 position; void main(){ gl_Position = vec4(position, 1.); }', fragment: 'out vec4 pixel; void main(){ pixel = vec4(4., .01, .03, 0.); }', blend: 'add', depthWrite: false, cull: 'none' }
+  const mesh = { position: { size: 3 }, others: [] }
+  const through = translate(scene, mesh, {}, { exposure: 1.12, tone: 'hill' }).code
+  assert.match(through, /uniform bool clarity_light = false;/)
+  assert.match(through, /if \(clarity_light\) \{ ALBEDO = OUTPUT_IS_SRGB \? clarity_light_as_meant\(pixel\.rgb\) : max\(pixel\.rgb, vec3\(0\.0\)\); \}\n else \{ vec3 clarity_shown = clarity_lens\(pixel\.rgb\);/)
+  // light is not cut off at 1: only the colour of the screen is
+  assert.match(/vec3 clarity_light_as_meant[^}]*\}/.exec(through)[0], /c = max\(c, vec3\(0\.0\)\);/)
+  // a scene without a lens knows nothing of one
+  assert.doesNotMatch(translate(scene, mesh).code, /lens|clarity_light/)
+
+  // the steps, held to the renderer's own source: the same text once its names are Godot's
+  const fx = fs.readFileSync(path.join(REPO, 'packages/clarity-gl/src/fx.js'), 'utf8')
+  const names = { tSrc: 'picture', tColor: 'picture', tBloom: 'glow', tLow: 'low', tHigh: 'high', vUv: 'UV', uTexel: 'texel', uThreshold: 'threshold', uKnee: 'knee', uSpread: 'spread', uExposure: 'exposure', uVignette: 'vignette', uGrain: 'grain', uTime: 'time', gl_FragCoord: 'FRAGCOORD' }
+  const plain = (s) => s.replace(/\/\/[^\n]*/g, '').replace(/\b\w+\b/g, (w) => names[w] ?? w).replace(/\bo = vec4/g, 'COLOR = vec4').replace(/first > 0\.5|uFirst > 0\.5/g, 'first').replace(/\s+/g, '').replace(/,0\.0\),1\.0\);/g, ',vec3(0.0)),1.0);')
+  const body = (s, head) => { const i = s.indexOf('{', s.indexOf(head)); let d = 0, j = i; do { if (s[j] === '{') d++; else if (s[j] === '}') d--; j++ } while (d); return s.slice(i, j) }
+  const chunk = (name) => { const i = fx.indexOf(`const ${name} = /* glsl */`); return fx.slice(i, fx.indexOf('`;', i)) }
+  const made = lensShaders({ tone: 'hill' })
+  for (const f of ['float luma', 'vec3 pre', 'void main']) assert.equal(plain(body(made.down, f.replace('main', 'fragment'))), plain(body(chunk('BLOOM_DOWN'), f)), `down: ${f}`)
+  assert.equal(plain(body(made.up, 'void fragment')), plain(body(chunk('BLOOM_UP'), 'void main')))
+  assert.equal(plain(body(made.film, 'float hash12')), plain(body(fx.slice(fx.indexOf('hash: /* glsl */')), 'float hash12')))
+  assert.match(plain(body(made.film, 'void fragment')), /c\*=exposure\*\(1\.0-vignette\*dot\(d,d\)\*2\.0\);/)
+  assert.ok(plain(fx).includes('c*=exposure*(1.0-vignette*dot(d,d)*2.0);'), 'createLens still takes the exposure and the corners so')
+  // each film curve is its own; one it does not know is the materials' own
+  assert.notEqual(lensShaders({ tone: 'aces' }).film, made.film)
+  assert.notEqual(lensShaders({ tone: 'none' }).film, made.film)
+  assert.equal(lensShaders({}).film, made.film)
 })
 
 test('a class the markup works out: every value the play gave it, for the page to be measured under', () => {
