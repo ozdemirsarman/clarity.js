@@ -57,9 +57,22 @@ The game's own Godot files are made from templates (`godot/templates/`), none of
 
 ## Status
 
-Stage 4 of 7. Afterglow Skate exports with nothing about the scene written by hand; its host, gamepad and `game.tscn`
+Stage 5 of 7. Three scenes export with no GDScript by hand. Rose Meridian (`boreal`, one of eight scenes that share
+one `Viewer`) with nothing said by hand at all: its page only hands on to a component and is read as that component;
+896 steps of play (171.5 s), 48,312 values and calls compared in Godot, none differ. Its picture in Godot was looked
+at beside the browser's: 0.1% of the scene's pixels are more than 32 of 255 from the browser's (2.0% with its page).
+
+Breakwater Run, a scene written another way, exports with no GDScript by hand: 642 steps
+of play (165.0 s: a race to its end, the best time kept, the page made again, the best time read back), 62,305 values
+and calls compared in Godot, none differ. What its making functions hold (the sections of the port, the parts of a
+car) is taken from the play (`made.json`), because the code that built them is not carried; `pilot/breakwater/` holds
+its app id and one pad button. The looks a worked-out class gives a part are carried (the rev gauge's bars lit one
+by one). Its lens is not, as one: each shader takes the film curve of its own pixels and the glow is missing, so at
+rest 3.9% of its pixels are more than 32 of 255 from the browser's.
+
+Afterglow Skate exports with nothing about the scene written by hand; its host, gamepad and `game.tscn`
 are made by the command, and so are the trace that holds its code to the JavaScript and the Godot test that plays it:
-852 steps, 83.8 s of play, 57,476 values and calls compared, none differ. In `pilot/skate/clarity.export.json` are
+826 steps and 10,668 frames of uneven length (167.9 s of the game's own time), 55,674 values and calls compared, none differ. In `pilot/skate/clarity.export.json` are
 left the pad's buttons the source cannot say, the app's id, and one test of the scene's own (the clips playing for
 real through Godot's players). A value of the scene written in that file would win over the one found, and the report
 would say so: a thing for the tool to learn. Not published yet.
@@ -78,7 +91,7 @@ Node 20+, Chrome (the one installed; nothing is downloaded) and Godot 4.6+ (`--g
 | `src/` | the command (`godot.js`, `cli.js`) |
 | `src/discover.js` | what the scene is, from its source: its files, names, what to keep, its sound |
 | `src/host.js` | the game's own Godot files: the host, the gamepad (suggested by the page's keys), `game.tscn` |
-| `tools/` | engine-neutral: the scene's own page (`build-page`), the page tried in Node (`discover-page`), the dumps (`dump`, `dump-ui`, `dump-sound`), the code lifted out of components (`component-of`), the scene played and written down (`trace-play`, with the audio and the frame loop that stand in for it: `play-audio`, `play-loop`) |
+| `tools/` | engine-neutral: the scene's own page (`build-page`), the page tried in Node (`discover-page`), the dumps (`dump`, `dump-ui`), the code lifted out of components (`component-of`), the scene played and written down (`trace-play`, with the audio and the frame loop that stand in for it: `play-audio`, `play-loop`) |
 | `godot/tools/` | `js2gd` (JavaScript → GDScript), `translate` (GLSL → Godot shaders), `build` (the project's files) |
 | `godot/runtime/` | GDScript copied into the project: JavaScript's habits (`js.gd`), the renderer's stand-ins (`clarity.gd`), audio, the page runner |
 | `godot/addon/` | the importer that builds the scene and the page inside Godot, and the test that plays the game by the trace (`play_test.gd`) |

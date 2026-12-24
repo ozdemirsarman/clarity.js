@@ -10,14 +10,21 @@ const dump = JSON.parse(fs.readFileSync(path.join(dumpDir, 'scene.json'), 'utf8'
 const bin = fs.readFileSync(path.join(dumpDir, 'scene.bin'));
 const typed = (ref) => { const C = { Float32Array, Uint32Array, Uint16Array, Uint8Array, Int32Array }[ref.type]; return new C(bin.buffer, bin.byteOffset + ref.offset, ref.bytes / C.BYTES_PER_ELEMENT); };
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'node';
+// LENS='{"exposure":1.12,"tone":"hill"}': the scene is drawn through a lens (createLens), found in its source by the exporter
+const LENS = process.env.LENS ? JSON.parse(process.env.LENS) : null;
 
 const outDir = path.join(projectDir, name);
 for (const d of ['shaders', 'textures', 'meshes']) fs.mkdirSync(path.join(outDir, d), { recursive: true });
 fs.mkdirSync(path.join(projectDir, 'addons/clarity_import'), { recursive: true });
 
 // ── which node draws which geometry with which material, and a name for each ──
-const pairs = new Map(), geometryName = new Map(), materialName = new Map();
-(function walk(n) { if (n.geometry != null && n.material != null) { pairs.set(n.geometry, n.material); if (!geometryName.has(n.geometry)) geometryName.set(n.geometry, slug(n.name)); if (!materialName.has(n.material)) materialName.set(n.material, slug(n.name)); } n.children.forEach(walk); })(dump.root);
+// (one mesh may be drawn with two materials: a rival car made of the player's meshes. Each material is translated
+// for the first mesh it draws: its attributes are the ones the shader reads)
+const pairs = new Map(), geometryName = new Map(), materialName = new Map(), meshOf = new Map();
+(function walk(n) { if (n.geometry != null && n.material != null) { pairs.set(n.geometry, n.material); if (!meshOf.has(n.material)) meshOf.set(n.material, n.geometry); if (!geometryName.has(n.geometry)) geometryName.set(n.geometry, slug(n.name)); if (!materialName.has(n.material)) materialName.set(n.material, slug(n.name)); } n.children.forEach(walk); })(dump.root);
+// two meshes (or two materials) whose first nodes have one name, or none: the later ones carry their number too, so
+// that each has a file of its own
+for (const names of [geometryName, materialName]) { const seen = new Set(); for (const [id, n] of names) { if (seen.has(n)) names.set(id, `${n}_${id}`); seen.add(names.get(id)); } }
 
 // ── meshes: positions, up to four float channels, indices; copies drawn by instancing are written out one by one ──
 const chunks = []; let offset = 0;
@@ -49,15 +56,18 @@ for (const g of dump.geometries) {
 // ── pictures: files go as they are; tables of floats go into the bin ──
 const textures = dump.textures.map((t) => {
   if (t.file) { fs.copyFileSync(path.join(dumpDir, t.file), path.join(outDir, 'textures', t.file)); return { id: t.id, file: `textures/${t.file}`, mipmap: t.mipmap, filter: t.filter, wrap: t.wrap }; }
-  if (t.format !== 'rgba32f') throw new Error(`a texture of ${t.format} made in code is not carried yet`);
-  return { id: t.id, width: t.width, height: t.height, format: t.format, data: put(typed(t.data)) };
+  // a picture made in code: a table of floats a shader reads (rgba32f), or bytes painted there (a number plate drawn on
+  // a canvas, a road's grit): both go into the bin as they are
+  if (!['rgba32f', 'rgba8', 'srgb8'].includes(t.format) || t.depth) throw new Error(`a texture of ${t.format}${t.depth ? ' in three dimensions' : ''} made in code is not carried yet`);
+  return { id: t.id, width: t.width, height: t.height, format: t.format, ...(t.format === 'rgba32f' ? {} : { mipmap: !!t.mipmap }), data: put(typed(t.data)) };
 });
 
 // ── materials: each shader translated ──
 const materials = dump.materials.map((m) => {
-  const geometry = [...pairs].find(([, mat]) => mat === m.id)[0];
+  const geometry = meshOf.get(m.id);
+  if (geometry === undefined) throw new Error(`material ${m.id} draws no mesh in the dump: a material on a node without a mesh is not carried yet`);
   const samplers = {}; for (const [k, u] of Object.entries(m.uniforms)) if (u.texture != null) samplers[k] = dump.textures[u.texture];
-  const t = translate(m, channelsOf.get(geometry), samplers), file = `shaders/${materialName.get(m.id)}.gdshader`;
+  const t = translate(m, channelsOf.get(geometry), samplers, LENS), file = `shaders/${materialName.get(m.id)}.gdshader`;
   fs.writeFileSync(path.join(outDir, file), t.code);
   report.push(`shader ${file}: ${m.vertex.split('\n').length + m.fragment.split('\n').length} lines of GLSL carried over` + (t.notes.length ? `\n   notes: ${t.notes.join('; ')}` : ''));
   const uniforms = {};
@@ -97,5 +107,6 @@ renderer/rendering_method.mobile="gl_compatibility"
 anti_aliasing/quality/msaa_3d=2
 textures/vram_compression/import_etc2_astc=true
 `);
+if (LENS) report.push(`lens: exposure ${LENS.exposure ?? 1} and the film curve (${LENS.tone ?? 'hill'}) are in every shader; its glow${LENS.bloom ? ` (${LENS.bloom})` : ''} is not carried`);
 fs.writeFileSync(path.join(outDir, 'EXPORT-REPORT.txt'), report.join('\n') + '\n');
 console.log(report.join('\n'));

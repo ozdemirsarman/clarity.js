@@ -12,6 +12,15 @@
 //        STATES="name@how to go there@how to come back;…" (`click <selector>` or `key <key>`): the page in another
 //        state (paused, sound on, cinema, Turkish): what changed in the markup to bring it about, which parts went or
 //        came, which moved or changed size, and the pictures that look different then
+//        PLAY=<play-trace.json>: a part that only shows now and then and does not come by itself within a while (the
+//        clock of a race, its result) is brought about as the play brought it about: the trace's keys, clicks and
+//        time are given to the page here until the part shows
+//        CLASSES={"part":["class value",…]}: a class the markup works out (class={…}) and the values the play gave
+//        it. The part is given each in turn, its clock held still, and how it looks then is written down beside it
+//        (`classes`: its colours, or its picture where it is one). A class that brings one of the STATES about is left
+//        to that state.
+// A part there is several of (the rows of a <list>: all have one part name) is told apart by its place among them
+// (`row`), in its name and in its picture's file.
 import fs from 'node:fs'; import path from 'node:path';
 const CLARITY = process.env.CLARITY_REPO || '/home/claude/clarity-dev';
 const { chromium } = await import(CLARITY + '/node_modules/playwright/index.mjs');
@@ -32,11 +41,14 @@ page.on('pageerror', e => console.log('pageerror', e.message));
 await page.clock.install();
 const still = async (f) => { const t = await page.evaluate(() => Date.now()); await page.clock.pauseAt(t + 1); try { return await f(); } finally { await page.clock.resume(); } };
 await page.goto(s.url + '/demos/' + page_ + '.html');
-await page.waitForFunction(() => document.querySelector('[data-mode]')?.dataset.mode === 'live', null, { timeout: 240000, polling: 300 });
+// live: the page's data-mode says so; or, for a page without one (LIVE="gone:<selector>"), the part that is there only
+// while it loads has gone and the scene is drawn
+await page.waitForFunction((live) => (live.startsWith('gone:') ? !document.querySelector(live.slice(5)) && !!document.querySelector('.clarity-scene')?.__glscene : document.querySelector('[data-mode]')?.dataset.mode === 'live'), process.env.LIVE || '', { timeout: 240000, polling: 300 });
 await page.evaluate(() => document.fonts.ready);
 await page.addStyleTag({ content: `.__shoot, .__shoot *{visibility:hidden!important;transition:none!important;animation:none!important}
 html.__shoot, html.__shoot body{background:transparent!important}
-.__shoot .__it{visibility:visible!important}.__shoot .__it.__notext{-webkit-text-fill-color:transparent!important;text-shadow:none!important}` });
+.__shoot .__it{visibility:visible!important}.__shoot .__it.__notext{-webkit-text-fill-color:transparent!important;text-shadow:none!important}
+[data-clarity-it], [data-clarity-it]::before, [data-clarity-it]::after{transition:none!important;animation:none!important}` });
 
 const walk = (rootSel, skip, flag) => page.evaluate(([rootSel, skip, flag]) => {
   // which font file a family and weight come from, and which letters it has
@@ -75,6 +87,8 @@ const walk = (rootSel, skip, flag) => page.evaluate(([rootSel, skip, flag]) => {
     const e = { id, parent, part: el.dataset.part || null, tag: el.tagName.toLowerCase(), cls: [...el.classList], label: el.getAttribute('aria-label') || '', box: [r.x, r.y, r.width, r.height],
       opacity: Number(cs.opacity), bg: drawn ? null : bg, border: drawn || !border ? null : { widths, colour: borderColour },
       radii: drawn ? [0, 0, 0, 0] : radii.map(px), photo: drawn && r.width > 0 && r.height > 0, texts: [], button: el.tagName === 'BUTTON' || el.tagName === 'A', disabled: !!el.disabled };
+    // an <input>: what kind it is, between what it runs and what it holds (a slider is made a slider in Godot)
+    if (el.tagName === 'INPUT') e.input = { type: el.type, min: el.min, max: el.max, step: el.step, value: el.value };
     if (el.tagName === 'DIALOG') { const bs = getComputedStyle(el, '::backdrop'), b = colour(bs.backgroundColor); if (b[3] > 0) e.backdrop = b; const blur = /blur\(([\d.]+)px\)/.exec(bs.backdropFilter || '')?.[1]; if (blur) e.backdropBlur = Number(blur); }
     if (flag && (el.matches(flag) || el.closest(flag))) e.flagged = true;
     out.push(e);
@@ -108,7 +122,7 @@ let shots = 0;
 // its left and right edges as so many pixels for each pixel the words grew. A row of buttons in a flex box moves
 // along, a box that hugs its words grows to the side it is held to; the runtime does the same with the words it puts.
 async function reflowOf(e) {
-  if (!e.part) return;
+  if (!e.part || e.row != null) return;
   for (const t of e.texts) {
     if (t.baked || t.lines > 1 || !t.font) continue;
     t.reflow = await still(() => page.evaluate(([part, slot]) => {
@@ -130,8 +144,10 @@ async function reflowOf(e) {
     if (!t.reflow) delete t.reflow;
   }
 }
-// a part is found by its part name where it has one, else by the number the walk gave it
-const where = (e) => (e.part ? `[data-part="${e.part}"]` : '.__n' + e.id);
+// a part is found by its part name where it has one of its own, else by the number the walk gave it
+const where = (e) => (e.part && e.row == null ? `[data-part="${e.part}"]` : `[data-clarity-n="${e.id}"]`);
+// the rows of a <list> share a part name: each gets its place among them
+const rowsOf = (list) => { const seen = new Map(); for (const e of list) if (e.part) seen.set(e.part, (seen.get(e.part) ?? 0) + 1); const at = new Map(); for (const e of list) if (e.part && seen.get(e.part) > 1) { e.row = at.get(e.part) ?? 0; at.set(e.part, e.row + 1); } return list; };
 async function shoot(sel, name, withText) { return still(() => shoot_(sel, name, withText)); }
 async function shoot_(sel, name, withText) {
   const box = await page.evaluate(([sel, withText]) => { const e = document.querySelector(sel); if (!e) return null; document.documentElement.classList.add('__shoot'); e.classList.add('__it'); if (!withText) e.classList.add('__notext'); const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }, [sel, withText]);
@@ -149,23 +165,70 @@ async function shoot_(sel, name, withText) {
   await page.evaluate(() => { document.documentElement.classList.remove('__shoot'); document.querySelectorAll('.__it').forEach(e => e.classList.remove('__it', '__notext')); });
   return pic;
 }
-const unmark = () => page.evaluate(() => document.querySelectorAll('[class*="__n"]').forEach(e => [...e.classList].filter(c => /^__n\d+$/.test(c)).forEach(c => e.classList.remove(c))));
-// the walk numbers the elements in document order; give each the same number as a class, to find it again
+const unmark = () => page.evaluate(() => document.querySelectorAll('[data-clarity-n]').forEach(e => e.removeAttribute('data-clarity-n')));
+// the walk numbers the elements in document order; give each the same number as an attribute, to find it again (not as
+// a class: a part whose class the markup works out, class={…}, has its classes written anew whenever that changes)
 async function mark(rootSel, skip, list, from) {
-  await page.evaluate(([rootSel, skip, ids]) => { let i = 0; const visit = (el) => { if (skip.some(q => el.matches(q))) return; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || el.tagName === 'DIALOG' && !el.open) return; el.classList.add('__n' + ids[i++]); for (const c of el.children) visit(c); }; visit(document.querySelector(rootSel)); }, [rootSel, skip, list]);
+  await page.evaluate(([rootSel, skip, ids]) => { let i = 0; const visit = (el) => { if (skip.some(q => el.matches(q))) return; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || el.tagName === 'DIALOG' && !el.open) return; el.setAttribute('data-clarity-n', ids[i++]); for (const c of el.children) visit(c); }; visit(document.querySelector(rootSel)); }, [rootSel, skip, list]);
 }
 // a part's name: the last step of its part name (an export build), else its first class without the prefix, or its tag
 const nameOf = (e, used) => {
-  if (e.part) return e.part.split('/').pop();
+  if (e.part) return e.part.split('/').pop() + (e.row != null ? '_' + e.row : '');
   let n = (e.cls.find(c => !c.startsWith('__')) || e.tag).replace(/^[a-z]+-/, ''); n = n.replace(/(^|[-_ ])(\w)/g, (_, a, b) => b.toUpperCase()); let k = n, i = 2; while (used.has(k)) k = n + i++; used.add(k); return k;
 };
-const fileOf = (e) => (e.part ? e.part.replace(/\//g, '.') : e.name);
+const fileOf = (e) => (e.part ? e.part.replace(/\//g, '.') + (e.row != null ? '.' + e.row : '') : e.name);
+
+// A class the markup works out: the part under each value the play gave it. It is found by its part name and its place
+// among the parts of that name (not by the walk's number: the page has moved on since the walk), given the class with
+// nothing easing it in, measured as the walk measures a part, and photographed where the walk would photograph it. Two
+// pictures that are the same to the byte are kept once (twenty bars of a gauge share their four looks).
+const CLASSES = process.env.CLASSES ? JSON.parse(process.env.CLASSES) : {};
+const classFiles = new Map(), classMade = new Set();
+const tokens = (v) => String(v ?? '').split(/\s+/).filter(Boolean).join(' ');
+async function classesOf(e) {
+  const values = e.part ? CLASSES[e.part] : null;
+  if (!values || e.classes) return;
+  const out = {};
+  await still(async () => {
+    const was = await page.evaluate(([part, row]) => { const el = document.querySelectorAll(`[data-part="${part}"]`)[row ?? 0]; if (!el) return null; el.setAttribute('data-clarity-it', ''); return el.className; }, [e.part, e.row]);
+    if (was == null) return;
+    for (const raw of values) {
+      const v = tokens(raw); if (v in out) continue;
+      const m = await page.evaluate((v) => {
+        const el = document.querySelector('[data-clarity-it]'); el.className = v;
+        const cs = getComputedStyle(el), r = el.getBoundingClientRect(), px = (x) => parseFloat(x) || 0;
+        const colour = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return [0, 0, 0, 0]; const p = m[1].split(/[ ,/]+/).map(Number); return [p[0] / 255, p[1] / 255, p[2] / 255, p[3] ?? 1]; };
+        const before = getComputedStyle(el, '::before').content, after = getComputedStyle(el, '::after').content;
+        const pseudo = (before !== 'none' && before !== 'normal') || (after !== 'none' && after !== 'normal');
+        const bg = colour(cs.backgroundColor), widths = [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].map(px), border = widths.reduce((a, b) => a + b, 0);
+        const thick = widths.indexOf(Math.max(...widths)), borderColour = colour([cs.borderTopColor, cs.borderRightColor, cs.borderBottomColor, cs.borderLeftColor][thick]);
+        const radii = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius];
+        const drawn = cs.backgroundImage !== 'none' || pseudo || !radii.every(x => !/[ %]/.test(x.trim())) || (el.tagName === 'I' && (bg[3] > 0 || border > 0));
+        return { opacity: Number(cs.opacity), bg: drawn ? null : bg, border: drawn || !border ? null : { widths, colour: borderColour }, colour: colour(cs.color), photo: drawn && r.width > 0 && r.height > 0 };
+      }, v);
+      const photo = m.photo; delete m.photo;
+      if (photo) {
+        const name = fileOf(e) + '--class-' + (v.replace(/[^\w-]+/g, '_') || 'none');
+        const pic = await shoot_('[data-clarity-it]', name, !!e.photoText);
+        if (pic) {
+          const bytes = fs.readFileSync(path.join(outDir, pic.file)).toString('base64');
+          if (classFiles.has(bytes)) { fs.unlinkSync(path.join(outDir, pic.file)); pic.file = classFiles.get(bytes); } else { classFiles.set(bytes, pic.file); classMade.add(pic.file); }
+          m.picture = pic;
+        }
+      }
+      out[v] = m;
+    }
+    await page.evaluate((was) => { const el = document.querySelector('[data-clarity-it]'); el.className = was; el.removeAttribute('data-clarity-it'); }, was);
+  });
+  if (Object.keys(out).length) e.classes = out;
+}
 
 const used = new Set();
-const els = await walk(rootSel, SKIP, null);
+const els = rowsOf(await walk(rootSel, SKIP, null));
 await mark(rootSel, SKIP, els.map(e => e.id));
 for (const e of els) { e.name = nameOf(e, used); if (e.photo || e.photoText) e.picture = await shoot(where(e), fileOf(e), !!e.photoText); if (e.photoText) e.texts = e.texts.map(t => ({ ...t, baked: true })); }
 for (const e of els) await reflowOf(e);
+for (const e of els) await classesOf(e);
 const same = (a, b) => a.tag === b.tag && a.cls.join() === b.cls.join();
 const known = new Set(els.map(e => e.part).filter(Boolean));
 
@@ -173,7 +236,7 @@ const known = new Set(els.map(e => e.part).filter(Boolean));
 const later = [];
 async function takeLater(flag, why) {
   await unmark();
-  const now = await walk(rootSel, SKIP, flag); await mark(rootSel, SKIP, now.map(e => e.id));
+  const now = rowsOf(await walk(rootSel, SKIP, flag)); await mark(rootSel, SKIP, now.map(e => e.id));
   const found = now.filter(e => e.flagged && !(e.part && known.has(e.part)));
   for (const e of found) {
     e.name = nameOf(e, used); e.sometimes = true; if (why) e.state = why;
@@ -183,16 +246,44 @@ async function takeLater(flag, why) {
     if (e.photo || e.photoText) e.picture = await shoot(where(e), fileOf(e), !!e.photoText);
     if (e.photoText) e.texts = e.texts.map(t => ({ ...t, baked: true }));
     await reflowOf(e);
+    await classesOf(e);
     if (e.part) known.add(e.part);
     later.push(e);
   }
   await unmark(); await mark(rootSel, SKIP, els.map(e => e.id));
   return found;
 }
-for (const L of LATER) {
+// those that come by themselves (a caption) are waited for together for a while, each written down when it shows
+const coming = LATER.filter(L => !L.open), came = new Set();
+const takeShown = async () => {
+  const shown = await page.evaluate((sels) => sels.filter((q) => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; }), coming.filter(L => !came.has(L.sel)).map(L => L.sel));
+  for (const q of shown) { came.add(q); try { await takeLater(q, null); } catch (err) { console.log('later: ' + q + ' could not be written down (' + err.message.split('\n')[0] + ')'); } }
+};
+for (const until = Date.now() + 30000; coming.some(L => !came.has(L.sel)) && Date.now() < until;) { await takeShown(); if (coming.some(L => !came.has(L.sel))) await page.waitForTimeout(100); }
+// and those that did not: brought about as the play brought them about (its keys, its clicks, its time)
+if (coming.some(L => !came.has(L.sel)) && process.env.PLAY && fs.existsSync(process.env.PLAY)) {
+  const trace = JSON.parse(fs.readFileSync(process.env.PLAY, 'utf8')), keyOf = (k) => (k === ' ' ? 'Space' : k);
+  let given = 0;
+  for (const r of trace.steps) {
+    if (!coming.some(L => !came.has(L.sel))) break;
+    const st = r.s;
+    try {
+      if (st[0] === 'time') await page.clock.runFor(Math.max(1, Math.round(st[1] * (st.length > 3 ? st[2] / st[3] : trace.step) * 1000)));
+      else if (st[0] === 'key' && !st[3]) { if (st[1] === 'keydown') await page.keyboard.down(keyOf(st[2])); else await page.keyboard.up(keyOf(st[2])); }
+      else if (st[0] === 'click') { const q = `[data-part="${st[1]}"]`; if (await page.evaluate((q) => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0 && !e.disabled; }, q)) await page.click(q, { timeout: 1000, force: true }); }
+      else if (st[0] === 'again' || st[0] === 'end') break;
+      else continue;
+    } catch (err) { console.log('play: ' + JSON.stringify(st) + ' could not be given (' + err.message.split('\n')[0] + ')'); }
+    given++;
+    await takeShown();
+  }
+  console.log(`played ${given} steps of the trace for the parts that come with the game: ${coming.filter(L => came.has(L.sel)).length} of ${coming.length} showed`);
+}
+for (const L of coming) if (!came.has(L.sel)) console.log('later: ' + L.sel + ' did not show');
+for (const L of LATER.filter(L => L.open)) {
   try {
-    if (L.open) await page.click(L.open);
-    await page.waitForSelector(L.sel, { timeout: 30000, state: 'visible' }); await page.waitForTimeout(L.open ? 300 : 0);
+    await page.click(L.open);
+    await page.waitForSelector(L.sel, { timeout: 30000, state: 'visible' }); await page.waitForTimeout(300);
     await takeLater(L.sel, null);
     if (L.close) { await page.click(L.close); await page.waitForTimeout(300); }
   } catch (err) { console.log('later: ' + L.sel + ' did not show (' + err.message.split('\n')[0] + ')'); }
@@ -208,7 +299,7 @@ const look = () => page.evaluate(() => {
     let shown = cs.display !== 'none' && cs.visibility !== 'hidden' && !(el.tagName === 'DIALOG' && !el.open);
     for (let up = el.parentElement; shown && up; up = up.parentElement) { const c = getComputedStyle(up); if (c.display === 'none' || c.visibility === 'hidden' || up.tagName === 'DIALOG' && !up.open) shown = false; }
     const attrs = {};
-    for (const a of el.attributes) if (a.name === 'class' || a.name === 'lang' || a.name === 'open' || a.name === 'disabled' || a.name.startsWith('data-') && a.name !== 'data-part') attrs[a.name] = a.name === 'class' ? a.value.split(/\s+/).filter(c => c && !/^__/.test(c)).join(' ') : a.value;
+    for (const a of el.attributes) if (a.name === 'class' || a.name === 'lang' || a.name === 'open' || a.name === 'disabled' || a.name.startsWith('data-') && a.name !== 'data-part' && !a.name.startsWith('data-clarity-')) attrs[a.name] = a.name === 'class' ? a.value.split(/\s+/).filter(c => c && !/^__/.test(c)).join(' ') : a.value;
     const words = []; let slot = 0;
     for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { const range = document.createRange(); range.selectNodeContents(n); const q = [...range.getClientRects()].filter(q => q.width > 0); const at = slot++; if (q.length) words.push([at, Math.min(...q.map(v => v.left)), Math.min(...q.map(v => v.top)), Math.max(...q.map(v => v.right)) - Math.min(...q.map(v => v.left)), Math.max(...q.map(v => v.bottom)) - Math.min(...q.map(v => v.top))]); }
     // how it is painted (its own box and its ::before / ::after): a state that changes it brings another picture
@@ -297,10 +388,15 @@ for (const st of STATES) {
   states.push(state);
   console.log(`state ${st.name}: ${state.when.map(w => w.part + ' ' + w.attr + (w.add ? ' +' + w.add.join(' +') + (w.remove.length ? ' -' + w.remove.join(' -') : '') : '=' + w.value)).join(', ') || 'nothing in the markup changed'}; hidden ${state.hide.join(' ') || '-'}; shown ${state.show.join(' ') || '-'}; moved ${Object.keys(state.boxes).join(' ') || '-'}; words moved in ${Object.keys(state.words).join(' ') || '-'}; ${Object.keys(state.pictures).length} pictures`);
 }
+// a class that brings a state about is that state's to show: what was measured of it here is put away again
+const stately = new Set(states.flatMap(s => s.when).filter(w => w.attr === 'class').map(w => w.part));
+for (const e of [...els, ...later]) if (e.classes && stately.has(e.part)) delete e.classes;
+const classKept = new Set([...els, ...later].flatMap(e => Object.values(e.classes ?? {})).map(c => c.picture?.file).filter(Boolean));
+for (const f of classMade) if (!classKept.has(f)) fs.unlinkSync(path.join(outDir, f));
 await page.screenshot({ path: path.join(outDir, 'ui-page.png') });
 // the fonts the words use
 const fonts = new Set(); for (const e of [...els, ...later]) for (const t of e.texts) if (t.font && !t.baked) fonts.add(t.font.file);
 for (const f of fonts) fs.copyFileSync(path.join(process.env.SITE && fs.existsSync(path.join(process.env.SITE, f)) ? process.env.SITE : root, f), path.join(outDir, 'ui', path.basename(f)));
 fs.writeFileSync(path.join(outDir, 'ui.json'), JSON.stringify({ format: 'clarity-page-dump', version: 2, source: '/demos/' + page_ + '.html', view: [W, H], scale: 2, elements: els, sometimes: later, states }, null, 1));
-console.log(`page dumped: ${els.length} parts (${later.length} that come and go), ${els.reduce((n, e) => n + e.texts.length, 0)} runs of words, ${shots} photographed, ${fonts.size} font files, ${states.length} other states${known.size ? '' : ' (no part names: not an export build)'}`);
+console.log(`page dumped: ${els.length} parts (${later.length} that come and go), ${els.reduce((n, e) => n + e.texts.length, 0)} runs of words, ${shots} photographed, ${fonts.size} font files, ${states.length} other states, ${[...els, ...later].filter(e => e.classes).length} parts under the classes worked out for them${known.size ? '' : ' (no part names: not an export build)'}`);
 await browser.close(); s.close();

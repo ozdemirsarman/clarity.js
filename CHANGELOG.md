@@ -44,13 +44,154 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   check, tests and build run as for the others.
 - **Every template is held to this repository's package**, not the one published on npm: a template whose
   `@ozsarman/clarityjs` is not the local one fails.
+### `clarity export godot`: the picture, looked at (`@clarity-js/export`, not published yet)
+- **Rose Meridian's dark sky, found.** Godot's Compatibility renderer takes the colour a shader writes to linear
+  light and back by two short formulas (`srgb_to_linear` and `linear_to_srgb` in its
+  `drivers/gles3/shaders/tonemap_inc.glsl`), and they do not undo each other: 51 of 255 comes back as 50, 13 as 8,
+  and anything under 7 as nothing at all. The aurora's glow is 904 faint splats added over each other; each came
+  back as nothing, or as its red alone. Every shader the exporter writes now asks for the colour that comes back
+  as the one meant (`clarity_screen_as_meant`: the second formula undone as it stands, the first by three steps of
+  Newton). Measured in a scene made for it: sixteen layers of 4/255 added over black showed 0 and now show 64; a
+  grey written as 0.2 showed 50 and now shows 51. Godot keeps ten bits a colour there, so a light fainter than one
+  step of 255 still adds up.
+- **Measured against the browser's picture** (a Mac, Godot 4.6.3, 1280×800; a pixel counts when it is more than
+  32 of 255 away). Rose Meridian, the scene alone: 0.1% of its pixels (29.3% before); its upper half averages
+  119, 43, 93 (118, 42, 92 in the browser; 82, 25, 64 before). With its page, at 3.5 s: 2.0% (29.9% before).
+  Breakwater Run at rest: 3.9% (4.2% before). Afterglow Skate: 600,000 of its 1,024,000 pixels moved, none by more
+  than 32 (its dark colours are no longer darker). All three scenes play as before: 0 of the values and calls
+  compared differ. The pictures were looked at as well as measured, for the first time.
+- **What a class that is worked out makes of a part.** A class the markup works out (`class={…}`) and no state
+  of the page explains: the play says which values it took, and `dump-ui` gives the part each in turn, its clock
+  held still, and writes down how it looks then (`classes` in `page.json`: its colours, or its picture where it is
+  one; pictures that are the same to the byte are kept once). `page_import.gd` lays the pictures beside the part's
+  own (`Class_0` …) and the page's runtime puts on the one its binding says, for each row of a list. Breakwater
+  Run: the 20 bars of the rev gauge under their six classes (120 pictures taken, 24 kept), the words of the shift
+  call (cream, or green for a perfect one), the touch button for shifting in its two colours. In Godot: one bar given each
+  of the six shows six different pictures; a class the play never gave leaves it as it was; the whole gauge lit is
+  17 pale bars, 2 green, 1 red (read off the picture). A class that brings one of the page's states about is left
+  to that state: Afterglow Skate's picture is the same pixel for pixel.
+- **Fixed on the way.** `dump-ui` found a part again by a class it gave it; a part whose class the markup works out
+  has its classes written anew whenever that changes, and lost it: 18 of the gauge's 20 bars had no picture at
+  all. The number is an attribute now.
+- **The lens, found but not built.** A scene drawn through a lens adds its light up first and takes the film curve
+  of the sum; here each shader takes it of its own pixels, and the glow is missing. In Breakwater Run's picture the
+  lamps' halos are brighter than in the browser and the tail lights' red on the wet road is fainter (seen and
+  measured; which of the two causes each has was not taken apart). Godot's own glow goes through the same two formulas
+  again and darkens the picture. What would do it was measured: a `SubViewport` with `use_hdr_2d` holds light as it
+  is in this renderer (a colour meant as 2.0 stays 2.0; sixteen of 0.25 added are 4.0; 0.5 and three of 1.0 are
+  3.5), so the scene can be drawn there as light and the lens be one last step over it. That is the next thing.
+- **Not there yet:** the lens (above). Rose Meridian's slider is Godot's own, not the page's look of one. Nobody
+  has played any of the three with a gamepad.
+
+### `clarity export godot`, stage 5, second half: Rose Meridian (`@clarity-js/export`, not published yet)
+- **A third scene, with nothing said by hand at all.** Rose Meridian (the folder `boreal`: an aurora over a lake,
+  one of eight scenes of the site that share one `Viewer`) exports with one command and no file of its own. In
+  Godot the game was given the play's 896 steps (171.5 s of its own time): 40,276 values of the page, 6,381 calls
+  on the camera, 980 on the audio and 675 things the code changes on what is drawn compared, none differ (the
+  largest gap 2e-16). Changed by hand in the carried code, each of these made the test fail: how far the view
+  turns (0.205 to 0.206), which row of the list a click means, the slider's value, the keys 1 to 3, a notch of the
+  wheel, two fingers moved apart.
+- **A page that only hands on is read as the component it draws** (`src/wrapper.js`). The scene's page works out a
+  few things and draws one component with them (`<Viewer design={design} factory={createStage} poster={poster}/>`);
+  the markup, the state, the keys and the component that holds the `<Scene>` are all in that component. Such a
+  page is read as the component's script and markup in the page's place, each thing it is handed a name of the
+  page's (`const factory=(createStage)`), its imports found from where the page is. Clarity names a component's
+  parts from the component's own root, so the parts read this way are the ones the browser stamps. Only a page
+  that hands on and nothing else is read through (no state, effect or `onMount` of its own); where it cannot be,
+  the report says why. A page with markup of its own around a component with markup is still not carried.
+- **More of a page is carried:** a click on a row of a `<list>` (the function is told which row; the play clicks
+  every row, and one that is `disabled` only when its own row says so); an `<input type="range">` (the play sets it
+  to values between its ends, in its steps; in Godot it is a slider a person moves, and what the page puts in it
+  shows); the wheel, and two fingers, on the layer over the scene; that layer asked how large it is (`clientWidth`,
+  `getBoundingClientRect()`: the window); a `computed` over several lines; `<Primitive object={stage.root}/>`.
+- **Keys a handler only asks about** (`/^[1-3]$/.test(k)`, `k.startsWith('arrow')`, `['a','d'].includes(k)`) are
+  found by trying a keyboard's keys on what it asks; they are played, and the gamepad's suggestion has them (the
+  fourth arrow). Before, only the keys a handler names were played: the keys 1 to 3 could be carried wrongly and
+  the test still pass.
+- **The title** of a scene that writes its name nowhere (no heading written out, no `<Scene label>`) is the page's
+  `<h1>` as it first shows: "Rose Meridian".
+- **js2gd:** a call that hands a function of another of the scene's files what the kept code was itself handed
+  (`view(api, …)` inside `update(state, api)`) is kept, and that file carried. Before, such a call was taken for
+  part of the making and left behind: the camera stood still, and the play test said so (6,960 calls on the camera
+  in the play, none in Godot). `/…/.test(text)` (Godot's RegEx; a regular expression used any other way is
+  refused), `startsWith`, `endsWith`, `splice`; a table written out with its names asked by a name that came from
+  elsewhere (`recipes[id]`); a thing taken out of a list may lack a field another item has (`design.toggle`).
+- **A page made again has a new camera**, in the play and in Godot alike: what the code reads of a camera nothing
+  has been asked of yet is the same in both (an angle of 50, a square picture), not what the dump left on Godot's
+  node. The page asks it for its own angle again, as it does in a browser.
+- **Held to the first half and to stage 4:** Breakwater Run and Afterglow Skate, exported again with the changed
+  tools: every file made is byte for byte the one proven before, and in Godot the same counts as before, none
+  differ (642 steps: 51,281 values of the page, 4,828 calls on the camera, 708 on the audio, 5,488 things drawn;
+  822 steps: 43,514, 8,200, 994 and 3,750).
+- **The picture, measured against the browser's:** Rose Meridian's aurora did not show in Godot at all (the upper
+  half of the picture averaged 13, 12, 28 of 255; in the browser 118, 42, 92), though every number the code hands
+  the shaders was right. Three things, each now carried by rule: light that is added (`blend: 'add'`) is added as
+  it is whatever its alpha, as Clarity adds it (Godot adds it times its alpha, and a light is often written with
+  alpha 0); orders that do not fit Godot's render priority (a sky at -5000, its glow at -4950, its curtains at
+  -4900) keep their order among each other instead of all being cut off at -128 (a sky that writes no depth is
+  drawn among the see-through things in Godot, and covered the light added before it); a depth written by hand
+  (`w × .99991`: the far plane, a hair nearer, as WebGL counts depth) is said again as Godot counts it. After:
+  the upper half averages 82, 25, 64, and 29% of the picture's pixels are more than 32 of 255 from the browser's
+  (42% before). Breakwater Run's picture at rest is nearer too: 4.2% (5.2% before); Afterglow Skate's is the same
+  pixel for pixel (its orders keep their order, it adds no light).
+- **Not there yet** (as it stood; see the section above for the sky and the class): the slider is Godot's own, not
+  the page's look of one. A strength `sky.js` falls back on where none is given (0.74) is never used by the play, so
+  a change to it is not caught. Of Breakwater Run: the lens's glow.
+
+### `clarity export godot`, stage 5, first half: Breakwater Run (`@clarity-js/export`, not published yet)
+- **A second scene, written another way, is carried with no GDScript by hand.** Breakwater Run (a race: its loop in
+  the page, a best time kept in `localStorage`, a lens, code from four other scenes' folders) exports with one
+  command. In Godot the game was given the play's 642 steps (165.0 s of its own time: a race run to its end, the
+  best time kept, the page put away and made again, the best time read back): 51,281 values of the page, 4,828
+  calls on the camera, 708 on the audio and 5,488 things the code changes on what is drawn compared, none differ
+  (the largest gap 5e-15). With `localStorage` made to forget, the test fails where the page is made again.
+- **What a making function holds is taken from the play.** A function that builds part of a scene and hands back
+  `{root, update, dispose}` holds on to nodes, lists and numbers its `update()` reads every frame. In Breakwater Run
+  their making hangs on what the code that builds the meshes worked out (which section of the port got a lamp, the
+  parts of a car another file made), and that code is not carried. So where js2gd cannot carry the making, the
+  play writes down what each such function holds as it left it (`made.json`: a drawing object by its place under
+  what the component draws, a thing two names hold kept as one thing), the function becomes a class that starts
+  with `Clarity.made(…)`, and only its kept code is code. A thing held that another making function made (the car
+  inside the vehicles) takes that function's file along. A file js2gd can carry whole is carried as before:
+  Afterglow Skate's seven files are byte for byte what they were.
+- **More of a page is carried:** `computed x=…` (a function, its uses calls), `effect{…}` (run when the component is
+  made and when it is handed its props; one that reads the component's own state is refused), `<list>` (one part
+  for all its rows; a binding on it gives a value for each row), a function written in the markup
+  (`onGraphics={value=>…}`). A binding on a part that is not there (its `<when>` says no) is not worked out, as
+  Clarity does not: it has no value.
+- **What a page keeps between visits:** `localStorage` is a file in the game's own `user://` folder. The play of
+  every scene now ends with the page put away and made again (`again`), and Godot reads what was kept from its
+  file, not from what the run remembers.
+- **The page is tried with the scene's own rules**, not with stand-ins for them: a page whose whole state is a run
+  of the race is found as it is. A page without a `data-mode` is live when the part that is there only while it
+  loads goes; a part that comes with the game and not by itself (the clock of a race, its result) is brought about
+  in the browser as the play brought it about, and measured then; a part there is several of is told by its row.
+- **js2gd, new rules:** `const {a, b} = x`; `.find()`; `Number.isFinite/isNaN/isInteger`; `Number(x)` of anything;
+  `Array.from({length}, f)`, `Array.from(x)`, `Array.isArray`; `a || list[0]` with nothing at 0; `localStorage`;
+  `location`, `new URLSearchParams`; `document.activeElement`; `import.meta.env`; a value of another carried file
+  (`spacing` of `./race.js`); `x?.f()` after a plain call; a thing another file's function made and only its
+  methods are called; a class of the file's own left behind.
+- **The scene:** pictures painted in code (`rgba8`: a number plate drawn on a canvas); one mesh drawn with two
+  materials; meshes and materials on nodes without a name; a stand-in's turn and size reach its node. A scene drawn
+  through a lens (`createLens`) has the lens's exposure and film curve in each of its shaders; **its glow is not
+  carried.** The game's title is the page's own `<h1>` where a `<Scene label>` is a sentence.
+- **Held to stage 4:** Afterglow Skate with the changed tools: the same seven code files, host, gamepad and
+  `game.tscn`, byte for byte; over 822 steps (161.7 s, now with the page made again) 43,514 values of the page,
+  8,200 calls on the camera, 994 on the audio and 3,750 things drawn, none differ; the stage 4 project run with
+  the new code and runtime draws the 5.3 s picture pixel for pixel as before.
+- **Not there yet** (Boreal, the second scene of this stage, came after: above). Of Breakwater Run: the lens's glow; what a class that
+  is worked out makes of a part (the rev counter's bars stay as they were measured); the look was not compared
+  part by part (`--compare`): the whole 1280×800 picture at rest differs from the browser's in 5.2% of its pixels
+  by more than 32 of 255. The trace looks at what is drawn every few steps, so a change of one metre in when a
+  section of the port shows was not caught by it (a change in a turn or a place was).
 
 ### `clarity export godot`, stage 4: one trace for any scene (`@clarity-js/export`, not published yet)
 - **The scene is played, not timed by hand.** `tools/trace-play.mjs` runs the page's script with the components in
   it and every file they reach, as they are (the rules, the per-frame code, the sound code), without a browser, and
   plays it from a seed by what a person can do as the scene itself says it: every click its markup listens for,
   every key its handler compares, touches, drags and swipes on the part that collects them, its states and dialogs,
-  the window resized, out of focus and put away, and time; first each once, then a long walk at random. A part that
+  the window resized, out of focus and put away, and time; first each once, then a long walk at random, over frames of 1/120 s
+  and of other lengths (60, 144, 30 and 90 pictures a second, a slow frame, a stalled one). A part that
   cannot be pressed just then (in a closed dialog, behind an open one, not there, disabled) is left alone. After
   every step it writes down each binding's value, what the page hands its components, the dialogs open, every call
   on the camera and on the audio, the voices playing, and every few steps the numbers the code changes on what it
@@ -63,10 +204,12 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The report names what the trace does not hold**: every carried function the play never entered (V8's own
   count), an event by its part.
 - **Held to stage 3:** the same seven code files, byte for byte; the six clips byte for byte. Afterglow Skate over
-  852 steps and 83.8 s of play: 44,253 values of the page, 8,445 calls on the camera, 1,148 on the audio and 3,630
-  things on what is drawn compared in Godot, none differ (largest gap 3e-16). A number changed by hand in the carried
-  sound code, and one in the rider's, each made it fail. The five tests written by hand still pass on the same
-  project with their own traces; they are not run any more. Still by hand for Skate: one test that plays the clips
+  826 steps and 10,668 frames (167.9 s of the game's own time): 42,901 values of the page, 8,031 calls on the
+  camera, 992 on the audio and 3,750 things on what is drawn compared in Godot, none differ (largest gap 7e-16);
+  every part that takes a click was clicked. A number changed by hand in the carried
+  sound code, and one in the rider's, each made it fail. The five tests written by hand still passed on the same
+  project with their own traces; they, their four timelines, the sound's trace and dump, and the capture that stepped
+  the rules by hand are taken out (twelve files). Still by hand for Skate: one test that plays the clips
   for real through Godot's players.
 
 ### `clarity export godot`, stage 3: the game's own Godot files, made (`@clarity-js/export`, not published yet)

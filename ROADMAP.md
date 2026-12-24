@@ -647,7 +647,7 @@ after it, from the same in-between files.
     pictures a second with the page and the sound on. Started from another machine and read back as a picture;
     nobody has held it and played it yet.
   - Done: *the sound*. The scene's own sound code is run without a browser, with the rules driving it, and the six
-    clips it makes from numbers are written out as files (`dump-sound.mjs`). What plays when, and how loud, is
+    clips it makes from numbers are written out as files (since stage 4 by `trace-play.mjs`, as the scene is played). What plays when, and how loud, is
     forty lines carried by hand from `sound.js`.
   - Done: *the page around the scene*. The words, panels and buttons are measured in the browser as it laid them
     out (boxes, colours, type, the font files; `dump-ui.mjs`) and built inside Godot as its own interface nodes
@@ -708,8 +708,18 @@ after it, from the same in-between files.
   done: the game's host, its gamepad and game.tscn are made from templates (the gamepad suggested by the page's own
   keys, the buttons the source cannot say in the scene's file). Stage 4 done: one trace for any scene instead of the timelines written for one: the scene
   is played in Node from a seed by what its own page listens for, Godot plays the same steps on the game itself, and
-  the report names the carried functions the play never entered; the sound's clips are made on the way. Next, stage 5:
-  Breakwater Run, then Boreal. What the pilot already shows it must
+  the report names the carried functions the play never entered; the sound's clips are made on the way. Stage 5
+  done: Breakwater Run, a scene written another way (its loop in the page, a best time kept, a lens, making
+  functions whose per-frame code holds on to what the code that builds the meshes worked out), is carried with no
+  GDScript by hand; what those functions hold is taken from the play, their making is not carried. Then Rose
+  Meridian (`boreal`), one of eight scenes that share one Viewer, with nothing said by hand at all: a page that only
+  hands on is read as the component it draws; the rows of a list take clicks, a slider is set, keys a handler only
+  asks about are played. The pictures, looked at and measured against the browser's: what Godot's Compatibility
+  renderer does to a written colour is undone (Rose Meridian's sky: 0.1% of its pixels away, 29% before), and the
+  looks a worked-out class gives a part are carried (Breakwater Run's rev gauge). Its lens is not carried as one
+  yet: a viewport that holds light in that renderer was measured to work, the lens over it is to be built. Next,
+  stage 6: the known gaps, counted over the
+  site's scenes. What the pilot already shows it must
   handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
   colours are written for the screen in one renderer and as linear light in the others; more than four
   attributes beside the position do not fit a Godot mesh.

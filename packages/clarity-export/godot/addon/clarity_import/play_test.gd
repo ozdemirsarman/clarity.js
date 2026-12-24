@@ -1,17 +1,18 @@
 extends SceneTree
 ## The game held to its JavaScript (stage 4 of `clarity export godot`). tools/trace-play.mjs played the scene without
 ## a browser, from a seed: every click the page's markup listens for, every key its handler knows, touches, drags and
-## swipes on the scene, its states and dialogs, the window resized, out of focus and put away, time passing; and wrote
+## swipes on the scene, its states and dialogs, the window resized, out of focus and put away, the page left and come
+## back to (what it keeps between visits read from its file again), time passing; and wrote
 ## down what came of it (play-trace.json). Here the game the exporter made (game.tscn: the host, the page, the
 ## components in it, the scene, all as the tools carried them) is given the same steps through the doors a person's
-## input comes in by (ClarityPage.press, key, screen; Clarity.tick for a frame of 1/120 s; JS.advance for time), and
+## input comes in by (ClarityPage.press, key, screen; Clarity.tick for a frame, of 1/120 s or of another screen's
+## length; JS.advance for time), and
 ## after every step it has to be where the JavaScript was: each binding's value, what the page hands its components,
 ## the dialogs open, every call on the camera and on the audio, the voices playing, and every few steps the numbers
 ## the scene's code changes on what it draws. Nothing here knows a scene: it is the same file for every export.
 ##   godot --headless --path <project> --script res://addons/clarity_import/play_test.gd -- <scene name>
 
 const STEP := 1.0 / 120.0
-const MS := 1000.0 / 120.0
 const CLOSE := 1.0e-9        # numbers the code works out
 const DRAWN := 2.0e-5        # numbers on what is drawn: kept as 32-bit floats on one side or the other
 
@@ -44,6 +45,11 @@ func _initialize() -> void:
 	ClarityAudio.live = []
 	ClarityAudio.clock = 0.0
 	ClarityAudio.tick = 0
+	# what the page keeps between visits (localStorage): a file of the test's own, empty at the start as the play's was
+	JS.store_file = "user://clarity-play-test-storage.json"
+	if FileAccess.file_exists(JS.store_file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(JS.store_file))
+	JS.store_forget()
 	var game = load("res://%s/game/game.tscn" % name).instantiate()
 	root.add_child(game)
 	await process_frame          # the game is ready (the tree has started); no frame of its own has run yet
@@ -59,29 +65,35 @@ func _initialize() -> void:
 
 	var lens = game.api.camera
 	var tick := 0
+	var clock := 0.0
 	var camera_at := 0
 	var audio_at := 0
 	var bindings := {}
 	var given := {}
 	var open: Array = []
+	var kept := {}
 	var began := Time.get_ticks_usec()
 	for r in trace.steps:
 		var s: Array = r.s
 		match String(s[0]):
 			"time":
+				# frames of 1/120 s, or of the length the step says (as a fraction: another screen's pace, a stalled frame)
+				var dt := float(s[2]) / float(s[3]) if s.size() > 3 else STEP
 				for i in int(s[1]):
 					tick += 1
+					clock += dt
 					ClarityAudio.tick = tick
-					ClarityAudio.advance(tick / 120.0)
-					JS.advance(MS)
+					ClarityAudio.advance(clock)
+					JS.advance(dt * 1000.0)
 					ClarityAudio.flush()
-					Clarity.tick(STEP)
+					Clarity.tick(dt)
 					ClarityAudio.flush()
 					page.refresh()
 			"press": page.press(s[1], s[2], s[3] if s.size() > 3 else {})
 			"click":
+				# a click on a part; on a row of a <list>, which row
 				for type in ["pointerdown", "pointerup", "click"]:
-					page.press(s[1], type)
+					page.press(s[1], type, {"row": s[2]} if s.size() > 2 else {})
 			"key": page.key(s[1], s[2], s[3] if s.size() > 3 else {})
 			"screen": page.screen(s[1], s[2], s[3], s[4] if s.size() > 4 else {})
 			"blur": page.window_event("window", "blur")
@@ -91,6 +103,20 @@ func _initialize() -> void:
 			"resize":
 				Clarity.view = Vector2(s[1], s[2])
 				Clarity.resized()
+			"again":
+				# the page put away and made again, as when a person leaves it and comes back: what it kept is read
+				# from its file, not from what this run still remembers
+				game._stop()
+				JS.store_forget()
+				game._start()
+				game.pad.page = game.page
+				page = game.page
+				page.set_process(false)
+				page.set_process_input(false)
+				page.set_process_unhandled_input(false)
+				page.silent_links = true
+				lens = game.api.camera
+				camera_at = 0
 			"end": page.unmount()
 		ClarityAudio.flush()
 		if String(s[0]) != "end":
@@ -113,6 +139,9 @@ func _initialize() -> void:
 			if r.has("o"):
 				open = r.o
 			hold(s, "page", "the dialogs open", open, page.dialogs.keys())
+			if r.has("k"):
+				kept = r.k
+			hold(s, "page", "what the page keeps between visits", kept, JS._stored())
 		# the camera and the audio: every call since the step before, in order
 		var asked: Array = []
 		for c in lens.calls.slice(camera_at):
@@ -133,8 +162,10 @@ func _initialize() -> void:
 				if not same(r.w[i], got, DRAWN):
 					tell(s, "drawn " + trace.watch[i], brief(r.w[i]), brief(got))
 	var took := (Time.get_ticks_usec() - began) / 1.0e6
-	print("the game played %d steps, %.1f s of its own time, in %.1f s here" % [trace.steps.size(), tick * STEP, took])
-	print("TRACE: %d steps, %.1f s of play: %d values of the page, %d calls on the camera, %d on the audio and %d things the code changes on what is drawn compared (the largest gap is %s), %d differ" % [trace.steps.size(), tick * STEP, checked.page, checked.camera, checked.audio, checked.drawn, String.num_scientific(worst), differ])
+	root.remove_child(game)
+	game.free()
+	print("the game played %d steps, %d frames, %.1f s of its own time, in %.1f s here" % [trace.steps.size(), tick, clock, took])
+	print("TRACE: %d steps, %.1f s of play: %d values of the page, %d calls on the camera, %d on the audio and %d things the code changes on what is drawn compared (the largest gap is %s), %d differ" % [trace.steps.size(), clock, checked.page, checked.camera, checked.audio, checked.drawn, String.num_scientific(worst), differ])
 	quit(1 if differ > 0 else 0)
 
 func hold(step: Array, kind: String, what: String, want: Variant, got: Variant) -> void:

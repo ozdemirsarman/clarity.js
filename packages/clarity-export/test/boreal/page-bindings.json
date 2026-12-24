@@ -1,0 +1,702 @@
+{
+ "format": "clarity-page-bindings",
+ "version": 1,
+ "component": "Experience",
+ "from": "boreal/Experience.clarity",
+ "parts": {
+  "pv": {
+   "tag": "article",
+   "classes": []
+  },
+  "pv/world": {
+   "tag": "div",
+   "classes": [
+    "pv-world"
+   ]
+  },
+  "pv/poster": {
+   "tag": "div",
+   "classes": [
+    "pv-poster"
+   ]
+  },
+  "pv/touch": {
+   "tag": "div",
+   "classes": [
+    "pv-touch"
+   ]
+  },
+  "pv/head": {
+   "tag": "header",
+   "classes": [
+    "pv-head"
+   ]
+  },
+  "pv/head/brand": {
+   "tag": "span",
+   "classes": [
+    "pv-brand"
+   ]
+  },
+  "pv/head/brand/i": {
+   "tag": "i",
+   "classes": []
+  },
+  "pv/head/brand/sup": {
+   "tag": "sup",
+   "classes": []
+  },
+  "pv/head/nav": {
+   "tag": "nav",
+   "classes": []
+  },
+  "pv/head/nav/sound": {
+   "tag": "button",
+   "classes": [
+    "pv-sound"
+   ]
+  },
+  "pv/head/nav/sound/bars": {
+   "tag": "i",
+   "classes": []
+  },
+  "pv/head/nav/pause": {
+   "tag": "button",
+   "classes": [
+    "pv-pause"
+   ]
+  },
+  "pv/head/nav/pause/play": {
+   "tag": "i",
+   "classes": []
+  },
+  "pv/head/nav/locale": {
+   "tag": "button",
+   "classes": [
+    "pv-locale"
+   ]
+  },
+  "pv/head/nav/focus": {
+   "tag": "button",
+   "classes": [
+    "pv-focus"
+   ]
+  },
+  "pv/restore": {
+   "tag": "button",
+   "classes": [
+    "pv-restore"
+   ]
+  },
+  "pv/foot": {
+   "tag": "footer",
+   "classes": [
+    "pv-foot"
+   ]
+  },
+  "pv/foot/word": {
+   "tag": "div",
+   "classes": [
+    "pv-word"
+   ]
+  },
+  "pv/foot/word/h1": {
+   "tag": "h1",
+   "classes": []
+  },
+  "pv/foot/word/p": {
+   "tag": "p",
+   "classes": []
+  },
+  "pv/foot/instrument": {
+   "tag": "section",
+   "classes": [
+    "pv-instrument"
+   ]
+  },
+  "pv/foot/instrument/tabs": {
+   "tag": "div",
+   "classes": [
+    "pv-tabs"
+   ]
+  },
+  "pv/foot/instrument/tabs/button": {
+   "tag": "button",
+   "classes": [],
+   "rows": true,
+   "count": "count_0"
+  },
+  "pv/foot/instrument/slider": {
+   "tag": "label",
+   "classes": [
+    "pv-slider"
+   ]
+  },
+  "pv/foot/instrument/slider/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "pv/foot/instrument/slider/input": {
+   "tag": "input",
+   "classes": [],
+   "input": {
+    "type": "range",
+    "min": "0",
+    "max": "100",
+    "step": "1"
+   }
+  },
+  "pv/foot/instrument/slider/output": {
+   "tag": "output",
+   "classes": []
+  },
+  "pv/foot/instrument/actions": {
+   "tag": "div",
+   "classes": [
+    "pv-actions"
+   ]
+  },
+  "pv/foot/instrument/actions/primary": {
+   "tag": "button",
+   "classes": [
+    "pv-primary"
+   ]
+  },
+  "pv/foot/instrument/actions/primary/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "pv/foot/instrument/actions/help": {
+   "tag": "button",
+   "classes": [
+    "pv-help"
+   ]
+  },
+  "pv/foot/instrument/status": {
+   "tag": "output",
+   "classes": [
+    "pv-status"
+   ]
+  },
+  "pv/notes": {
+   "tag": "dialog",
+   "classes": [
+    "pv-notes"
+   ]
+  },
+  "pv/notes/div": {
+   "tag": "div",
+   "classes": []
+  },
+  "pv/notes/div/h2": {
+   "tag": "h2",
+   "classes": []
+  },
+  "pv/notes/div/button": {
+   "tag": "button",
+   "classes": []
+  },
+  "pv/notes/p": {
+   "tag": "p",
+   "classes": []
+  },
+  "pv/notes/p2": {
+   "tag": "p",
+   "classes": []
+  },
+  "pv/notes/a": {
+   "tag": "a",
+   "classes": []
+  }
+ },
+ "bindings": [
+  {
+   "part": "pv",
+   "kind": "attr",
+   "name": "class",
+   "fn": "bind_0",
+   "reads": [
+    "cinema"
+   ]
+  },
+  {
+   "part": "pv",
+   "kind": "attr",
+   "name": "lang",
+   "fn": "bind_1",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv",
+   "kind": "attr",
+   "name": "data-mode",
+   "fn": "bind_2",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "pv",
+   "kind": "attr",
+   "name": "data-preset",
+   "fn": "bind_3",
+   "reads": [
+    "settings"
+   ]
+  },
+  {
+   "part": "pv",
+   "kind": "attr",
+   "name": "data-action",
+   "fn": "bind_4",
+   "reads": [
+    "settings"
+   ]
+  },
+  {
+   "part": "pv",
+   "kind": "attr",
+   "name": "data-level",
+   "fn": "bind_5",
+   "reads": [
+    "mode",
+    "settings"
+   ]
+  },
+  {
+   "part": "pv",
+   "kind": "attr",
+   "name": "data-paused",
+   "fn": "bind_6",
+   "reads": [
+    "settings"
+   ]
+  },
+  {
+   "part": "pv/poster",
+   "kind": "when",
+   "fn": "bind_7",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "pv/poster",
+   "kind": "attr",
+   "name": "style",
+   "fn": "bind_8",
+   "reads": []
+  },
+  {
+   "part": "pv/head/nav",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_9",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/head/nav/sound",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_10",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/head/nav/sound",
+   "kind": "attr",
+   "name": "aria-pressed",
+   "fn": "bind_11",
+   "reads": [
+    "audible"
+   ]
+  },
+  {
+   "part": "pv/head/nav/sound/bars",
+   "kind": "attr",
+   "name": "class",
+   "fn": "bind_12",
+   "reads": [
+    "audible"
+   ]
+  },
+  {
+   "part": "pv/head/nav/pause",
+   "kind": "attr",
+   "name": "disabled",
+   "fn": "bind_13",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "pv/head/nav/pause",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_14",
+   "reads": [
+    "settings",
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/head/nav/pause/play",
+   "kind": "attr",
+   "name": "class",
+   "fn": "bind_15",
+   "reads": [
+    "settings"
+   ]
+  },
+  {
+   "part": "pv/head/nav/locale",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_16",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/head/nav/locale",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_17",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/head/nav/focus",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_18",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/restore",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_19",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/foot/word/h1",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_20",
+   "reads": []
+  },
+  {
+   "part": "pv/foot/word/p",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_21",
+   "reads": [
+    "mode",
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_22",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/tabs/button",
+   "kind": "attr",
+   "name": "disabled",
+   "rows": true,
+   "fn": "bind_23",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/tabs/button",
+   "kind": "attr",
+   "name": "data-option",
+   "rows": true,
+   "fn": "bind_24",
+   "reads": []
+  },
+  {
+   "part": "pv/foot/instrument/tabs/button",
+   "kind": "attr",
+   "name": "aria-pressed",
+   "rows": true,
+   "fn": "bind_25",
+   "reads": [
+    "settings"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/tabs/button",
+   "kind": "text",
+   "slot": 0,
+   "rows": true,
+   "fn": "bind_26",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/slider/span",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_27",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/slider/input",
+   "kind": "attr",
+   "name": "value",
+   "fn": "bind_28",
+   "reads": [
+    "mode",
+    "settings"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/slider/input",
+   "kind": "attr",
+   "name": "disabled",
+   "fn": "bind_29",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/slider/output",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_30",
+   "reads": [
+    "mode",
+    "settings"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/actions/primary",
+   "kind": "attr",
+   "name": "disabled",
+   "fn": "bind_31",
+   "reads": [
+    "mode"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/actions/primary",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_32",
+   "reads": [
+    "audible",
+    "mode",
+    "settings",
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/actions/help",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_33",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/status",
+   "kind": "when",
+   "fn": "bind_34",
+   "reads": [
+    "message"
+   ]
+  },
+  {
+   "part": "pv/foot/instrument/status",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_35",
+   "reads": [
+    "message"
+   ]
+  },
+  {
+   "part": "pv/notes/div/h2",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_36",
+   "reads": []
+  },
+  {
+   "part": "pv/notes/div/button",
+   "kind": "attr",
+   "name": "aria-label",
+   "fn": "bind_37",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/notes/p",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_38",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/notes/p2",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_39",
+   "reads": [
+    "tr"
+   ]
+  },
+  {
+   "part": "pv/notes/a",
+   "kind": "attr",
+   "name": "href",
+   "fn": "bind_40",
+   "reads": []
+  },
+  {
+   "part": "pv/notes/a",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_41",
+   "reads": [
+    "tr"
+   ]
+  }
+ ],
+ "events": [
+  {
+   "part": "pv/touch",
+   "event": "pointerdown",
+   "fn": "on_0"
+  },
+  {
+   "part": "pv/touch",
+   "event": "pointermove",
+   "fn": "on_1"
+  },
+  {
+   "part": "pv/touch",
+   "event": "pointerup",
+   "fn": "on_2"
+  },
+  {
+   "part": "pv/touch",
+   "event": "pointercancel",
+   "fn": "on_3"
+  },
+  {
+   "part": "pv/touch",
+   "event": "wheel",
+   "fn": "on_4"
+  },
+  {
+   "part": "pv/head/nav/sound",
+   "event": "click",
+   "fn": "on_5"
+  },
+  {
+   "part": "pv/head/nav/pause",
+   "event": "click",
+   "fn": "on_6"
+  },
+  {
+   "part": "pv/head/nav/locale",
+   "event": "click",
+   "fn": "on_7"
+  },
+  {
+   "part": "pv/head/nav/focus",
+   "event": "click",
+   "fn": "on_8"
+  },
+  {
+   "part": "pv/restore",
+   "event": "click",
+   "fn": "on_9"
+  },
+  {
+   "part": "pv/foot/instrument/tabs/button",
+   "event": "click",
+   "fn": "on_10",
+   "rows": true
+  },
+  {
+   "part": "pv/foot/instrument/slider/input",
+   "event": "input",
+   "fn": "on_11"
+  },
+  {
+   "part": "pv/foot/instrument/actions/primary",
+   "event": "click",
+   "fn": "on_12"
+  },
+  {
+   "part": "pv/foot/instrument/actions/help",
+   "event": "click",
+   "fn": "on_13"
+  },
+  {
+   "part": "pv/notes",
+   "event": "close",
+   "fn": "on_14"
+  },
+  {
+   "part": "pv/notes/div/button",
+   "event": "click",
+   "fn": "on_15"
+  }
+ ],
+ "children": [
+  {
+   "part": "pv/world/World",
+   "tag": "World",
+   "fn": "child_0",
+   "params": [
+    "factory",
+    "title",
+    "settings",
+    "onMode",
+    "onStatus",
+    "onBridge",
+    "audio"
+   ],
+   "reads": [
+    "settings"
+   ]
+  }
+ ],
+ "state": [
+  "tr",
+  "settings",
+  "mode",
+  "audible",
+  "cinema",
+  "message"
+ ]
+}

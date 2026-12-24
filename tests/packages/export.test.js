@@ -6,7 +6,12 @@
 // in the tool that changes them shows here first. Stage 4: the scene is played in Node from a seed and written down
 // (the one trace, the same for any scene), and the report names the carried functions the play never entered. The
 // steps that need Chrome and Godot (the dumps, the import, the Godot test that plays the trace, the pictures) run on
-// a machine that has them.
+// a machine that has them. Stage 5: a second scene written another way (Breakwater Run): a page with computed
+// values, a <list> and a function written in its markup, a component with an effect, rules the page's whole state
+// comes from, a best time kept in localStorage, and making functions whose per-frame code holds on to what the code
+// that builds the meshes worked out: those things are taken from the play, their making is not carried.
+// A third (Rose Meridian, one of eight scenes that share one Viewer): a page that only hands on to a component is read
+// as that component; the rows of its <list> take clicks, it has a slider, a wheel and keys it only asks about.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -16,12 +21,17 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { exportGodot, parseArgs, main, STEPS } from '../../packages/clarity-export/src/index.js'
 import { padOf, suggestPad } from '../../packages/clarity-export/src/host.js'
+import { readThrough } from '../../packages/clarity-export/src/wrapper.js'
+import { classesPlayed } from '../../packages/clarity-export/src/godot.js'
+import { translate, compatibilityShows, compatibilityMeant } from '../../packages/clarity-export/godot/tools/translate.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '../..')
 const PKG = path.join(REPO, 'packages/clarity-export')
 const SKATE = path.join(REPO, 'website/demos-src/scenes/src/skate')
 const CONFIG = path.join(PKG, 'pilot/skate/clarity.export.json')
+const BREAKWATER = path.join(REPO, 'website/demos-src/scenes/src/breakwater')
+const BOREAL = path.join(REPO, 'website/demos-src/scenes/src/boreal')
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-export-')))
 
 test('the arguments: values, flags, the scene', () => {
@@ -40,7 +50,9 @@ test('clarity export: Godot only, for now; --discover says what a scene is and w
   // Vesper Mere: found from its own source, and what the tool still has to learn is said, not guessed around
   assert.equal(await main(['godot', path.join(REPO, 'website/demos-src/scenes/src/vesper'), '--discover', '--out', path.join(dir, 'vesper')], quiet), 1)
   assert.match(said.at(-1), /"Vesper Mere" \(<Scene label> in World\.clarity\); #071825/)
-  assert.match(said.at(-1), /cannot yet: .*<list> is not carried yet/)
+  // (a click on a row of its <list> and a computed value over two lines are carried since stage 5; these are not yet)
+  assert.match(said.at(-1), /cannot yet: World\.clarity: .*forEach with more than the item/)
+  assert.match(said.at(-1), /cannot yet: Experience\.clarity: .*the operator &/)
   const cli = spawnSync(process.execPath, [path.join(REPO, 'src/cli.js'), 'export', 'help'], { encoding: 'utf8' })
   assert.match(cli.stdout, /clarity export godot <scene folder>/)
   fs.rmSync(dir, { recursive: true, force: true })
@@ -113,10 +125,16 @@ test('Afterglow Skate: the code step carries every file as the pilot proved it, 
   assert.equal(table.bindings.filter((b) => b.reads.includes('run')).length, 13)
   // stage 4: the scene was played from a seed and written down, for Godot to play the same steps
   const trace = JSON.parse(fs.readFileSync(path.join(dir, 'work/game/play-trace.json'), 'utf8'))
-  assert.deepEqual([trace.format, trace.version, trace.seed, trace.view], ['clarity-play-trace', 1, 20261224, [1280, 800]])
-  assert.ok(trace.steps.length > 500 && trace.ticks > 120 * 60, `${trace.steps.length} steps, ${trace.ticks} ticks`)
+  assert.deepEqual([trace.format, trace.version, trace.seed, trace.view], ['clarity-play-trace', 2, 20261224, [1280, 800]])
+  assert.ok(trace.steps.length > 500 && trace.ticks > 120 * 60 && trace.seconds > 60, `${trace.steps.length} steps, ${trace.ticks} frames, ${trace.seconds} s`)
+  // frames of other lengths too (another screen's pace, a stalled frame), each said as a fraction
+  assert.deepEqual([...new Set(trace.steps.filter((s) => s.s[0] === 'time' && s.s.length === 4).map((s) => `${s.s[2]}/${s.s[3]}`))].sort(), ['1/144', '1/30', '1/4', '1/60', '1/90', '9/200'])
+  // every part that takes a click was clicked
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'work/out/play-found.json'), 'utf8')).notClicked, [])
   const kinds = new Set(trace.steps.map((s) => s.s[0]))
-  for (const k of ['look', 'time', 'click', 'press', 'key', 'screen', 'blur', 'hidden', 'resize', 'end']) assert.ok(kinds.has(k), `no ${k} step`)
+  for (const k of ['look', 'time', 'click', 'press', 'key', 'screen', 'blur', 'hidden', 'resize', 'again', 'end']) assert.ok(kinds.has(k), `no ${k} step`)
+  // skate's making functions are carried as code (their making hangs on nothing the meshes' code worked out): nothing is taken from the play
+  assert.ok(r.found.code.every((c) => !c.taken) && !fs.existsSync(path.join(dir, 'work/game/made.json')))
   // what a person can do is what the scene itself says: its clicks, its keys, the part that collects touches
   const keysPlayed = new Set(trace.steps.filter((s) => s.s[0] === 'key').map((s) => s.s[2]))
   assert.deepEqual([...keysPlayed].sort(), [...r.found.ui.tried.keys].sort())
@@ -126,13 +144,169 @@ test('Afterglow Skate: the code step carries every file as the pilot proved it, 
   assert.ok(trace.steps.some((s) => s.c?.some((c) => c[0] === 'place')) && trace.steps.some((s) => s.a?.some((c) => c[1] === 'play')))
   assert.ok(trace.watch.includes('2.1|u|tPose') && trace.steps.filter((s) => s.w).every((s) => s.w.length === trace.watch.length))
   const play = r.found.play
-  assert.deepEqual(play.clips, ['urethane.wav', 'roof-wind.wav', 'steel.wav', 'expansion-joint.wav', 'tail-snap.wav', 'truck-impact.wav'])
+  // the six clips, in the order the play first made them
+  assert.deepEqual([...play.clips].sort(), ['expansion-joint.wav', 'roof-wind.wav', 'steel.wav', 'tail-snap.wav', 'truck-impact.wav', 'urethane.wav'])
   for (const f of play.clips) assert.ok(fs.statSync(path.join(dir, 'work/out/skate/sound', f)).size > 44, f)
   // what the trace does not hold is said: carried functions the play never entered, an event by its part
   assert.ok(play.never.includes('Experience.clarity: reduced'), play.never.join(', '))
   assert.ok(play.never.some((n) => /^Experience\.clarity: on:lostpointercapture of /.test(n)), play.never.join(', '))
   assert.ok(!play.never.some((n) => /ride\.js|sound\.js: update|World\.clarity: draw/.test(n)), play.never.join(', '))
   assert.match(r.report, /played in Node from seed 20261224: \d+ steps/)
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('Breakwater Run: computed values, a list, an effect, a best time kept, and what the making functions hold taken from the play', { timeout: 240000 }, () => {
+  const dir = tmp()
+  const r = exportGodot({ scene: BREAKWATER, config: path.join(PKG, 'pilot/breakwater/clarity.export.json'), out: path.join(dir, 'project'), work: path.join(dir, 'work'), steps: ['code'] })
+  assert.equal(r.error, undefined, r.error)
+  const f = r.found
+  // the title is the page's own heading: the <Scene label> is a sentence about the picture
+  assert.deepEqual([f.name.value, f.title.value, f.title.from, f.background.value, f.page], ['breakwater', 'Breakwater Run', '<h1> in Experience.clarity', '#28404a', 'BreakwaterRun'])
+  assert.deepEqual(r.carried, ['world_auto.gd', 'page_auto.gd', 'port_auto.gd', 'vehicles_auto.gd', 'traffic_auto.gd', 'race_auto.gd', 'sound_auto.gd', 'exhibits_auto.gd', 'car_auto.gd'])
+  // the making functions whose making could not be carried: their kept code is code, what it holds is taken from the play
+  const taken = Object.fromEntries(f.code.filter((c) => c.taken).map((c) => [c.file, c.taken]))
+  assert.deepEqual(taken, {
+    'port.js': { createPort: ['root', 'tide', 'assets', 'geometries', 'dead', 'chunks', 'lens'] },
+    'vehicles.js': { plate: ['texture', 'g'], createVehicles: ['root', 'player', 'other', 'car', 'uniforms', 'tag', 'otherTag', 'shadow', 'ghostShadow', 'spray'] },
+    'traffic.js': { createTraffic: ['root', 'entries', 'geometries'] },
+    // not called by any kept code: a name of createVehicles() holds the car it made, so its file comes along
+    '../coinop/car.js': { createCar: ['root', 'conditions', 'lamps', 'body', 'windows', 'wiper', 'phase', 'last'] },
+  })
+  assert.match(f.code.find((c) => c.file === 'port.js').asCode, /new Section/)
+  assert.match(f.code.find((c) => c.file === '../coinop/car.js').asCode, /held by a name taken from the play/)
+  // the rules and the sound are carried as code, whole
+  assert.ok(!f.code.find((c) => c.file === 'race.js').taken && !f.code.find((c) => c.file === 'sound.js').taken)
+  const made = JSON.parse(fs.readFileSync(path.join(dir, 'work/game/made.json'), 'utf8'))
+  assert.equal(made.format, 'clarity-made')
+  assert.deepEqual(made.classes, { 'port.js#createPort': 'res://breakwater/game/port_auto.gd', 'vehicles.js#plate': 'res://breakwater/game/vehicles_auto.gd', 'vehicles.js#createVehicles': 'res://breakwater/game/vehicles_auto.gd',
+    'traffic.js#createTraffic': 'res://breakwater/game/traffic_auto.gd', '../coinop/car.js#createCar': 'res://breakwater/game/car_auto.gd' })
+  // a thing that hands back numbers only (a run of the race) is not a made thing; the two number plates are two
+  assert.deepEqual(made.instances.map((i) => i.maker).filter((m) => !/Experience|World/.test(m)).sort(), ['../coinop/car.js#createCar', 'port.js#createPort', 'sound.js#makeAudio', 'traffic.js#createTraffic', 'vehicles.js#createVehicles', 'vehicles.js#plate', 'vehicles.js#plate'])
+  const port = made.instances.find((i) => i.maker === 'port.js#createPort'), at = (v) => made.objects[v.$]
+  // a node is told by its place under what the component draws; the list of sections holds each one's start and its node
+  assert.deepEqual([at(port.closure.root).k, at(port.closure.root).path], ['node', [0]])
+  assert.deepEqual(at(port.closure.chunks).v.map((c) => at(c).v.start), [-100, 0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100])
+  assert.ok(at(port.closure.chunks).v.every((c) => at(at(c).v.node).k === 'node'))
+  // what cannot be written down is said so, and no kept code holds it
+  assert.equal(at(port.closure.sections).k, 'array'); assert.match(at(at(port.closure.sections).v[0]).why, /^a Section/)
+  // the page: live when the part that is there only while it loads goes; no state that flips a class
+  assert.deepEqual(f.ui.live, { component: 'World', part: 'bw/world/World', prop: 'onGraphics', index: 0, arg: 'live', gone: 'bw/world/poster' })
+  assert.deepEqual(f.ui.skip.map((s) => s.part), ['bw/world', 'bw/world/poster'])
+  assert.deepEqual(f.ui.later.map((l) => l.part), ['bw/top/topbuttons/button2', 'bw/count', 'bw/clock', 'bw/feedback', 'bw/intro2', 'bw/pause', 'bw/touch', 'bw/notes'])
+  assert.deepEqual(f.ui.states, [])
+  assert.deepEqual(f.ui.tried.keys, [' ', 'Enter', 'p', 'Escape', 'r', 'ArrowUp', 'w', 'ArrowDown', 's', 'ArrowLeft', 'a', 'ArrowRight', 'd'])
+  assert.deepEqual(f.host.pad.pad, { A: ' ', stick: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'], Start: 'p' })
+  assert.deepEqual(f.lens, { exposure: 1.12, bloom: 0.2, threshold: 0.91, tone: 'hill', levels: 3, samples: 1, from: 'createLens({…}) in World.clarity' })
+  // the page's table: the rows of the <list> have one part and one binding, which gives a value for each row
+  const table = JSON.parse(fs.readFileSync(path.join(dir, 'work/game/page-bindings.json'), 'utf8'))
+  assert.deepEqual(table.bindings.filter((b) => b.rows).map((b) => [b.part, b.kind, b.name]), [['bw/foot/gauges/revs/hot', 'attr', 'class']])
+  assert.equal(table.parts['bw/foot/gauges/revs/hot'].rows, true)
+  assert.deepEqual(table.state, ['s', 'muted', 'paused', 'graphics'])
+  // a computed value is a function of the lifted script, its uses calls; an effect runs when the component is made and when it is handed its props
+  const page = fs.readFileSync(path.join(dir, 'work/out/page.js'), 'utf8'), world = fs.readFileSync(path.join(dir, 'work/out/world.js'), 'utf8')
+  assert.match(page, /function rev\(\)\{return \(rpm\(s\)\)\}/); assert.match(page, /rev\(\)>=\.875&&rev\(\)<=\.958/)
+  assert.match(page, /function given_0_onGraphics\(value\)\{graphics=value\?'ready':'unavailable'\}/)
+  assert.match(page, /\(slots\)\.map\(\(slot,_i\)=>/)
+  assert.match(world, /function effect_0\(\)\{draw\(picture\)\}/); assert.match(world, /function props\(given\)\{[^}]*;effect_0\(\)\}/); assert.match(world, /\n effect_0\(\)\n return \{/)
+  // the play: a race run to its end, its best time kept, the page put away and made again, the best time read back
+  const trace = JSON.parse(fs.readFileSync(path.join(dir, 'work/game/play-trace.json'), 'utf8'))
+  const phase = table.bindings.find((b) => b.name === 'data-phase').fn
+  const phases = trace.steps.filter((s) => s.b && phase in s.b).map((s) => s.b[phase])
+  assert.deepEqual(phases.slice(0, 4), ['ready', 'countdown', 'run', 'finish'])
+  const kept = trace.steps.filter((s) => s.k)
+  assert.ok(kept.length >= 1 && Number(kept[0].k['clarity.breakwater.pb.1']) > 20, JSON.stringify(kept.map((s) => s.k)))
+  const again = trace.steps.findIndex((s) => s.s[0] === 'again')
+  assert.ok(again > 0 && trace.steps.slice(again, again + 2).some((s) => Object.values(s.b ?? {}).some((v) => typeof v === 'string' && /^Personal best \d+:\d\d\.\d\d$/.test(v))), 'the best time was not read back when the page was made again')
+  // a binding on a part that is not there has no value: the lane of a service vehicle when none is near
+  const lane = table.bindings.find((b) => b.part === 'bw/clock/traffic' && b.kind === 'text').fn
+  assert.ok(!trace.steps.some((s) => s.b?.[lane] === '!'))
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'work/out/play-found.json'), 'utf8')).notClicked, [])
+  assert.deepEqual([...f.play.clips].sort(), ['coupe-engine.wav', 'rain-on-wet-tarmac.wav', 'timing-lamp-440.wav', 'timing-lamp-880.wav', 'transmission.wav'])
+  // every file made is the one proven in Godot (test/breakwater/): the play test there came to 0 differ
+  for (const g of [...r.carried, 'page-bindings.json', 'breakwater_game.gd', 'breakwater_pad.gd', 'game.tscn']) {
+    assert.equal(fs.readFileSync(path.join(dir, 'work/game', g), 'utf8'), fs.readFileSync(path.join(PKG, 'test/breakwater', g), 'utf8'), `${g} is not what was proven in Godot`)
+  }
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('Rose Meridian (boreal): a page that only hands on is read as the component it draws; rows that take clicks, a slider, a wheel, keys it only asks about', { timeout: 240000 }, () => {
+  const dir = tmp()
+  // nothing is said by hand for this scene: there is no file for it at all
+  const r = exportGodot({ scene: BOREAL, out: path.join(dir, 'project'), work: path.join(dir, 'work'), steps: ['code'] })
+  assert.equal(r.error, undefined, r.error)
+  const f = r.found
+  // its name is written nowhere (no <Scene label>, the heading is worked out): the words of the page's <h1> as it first shows
+  assert.deepEqual([f.name.value, f.title.value, f.title.from, f.background.value, f.page], ['boreal', 'Rose Meridian', "the page's <h1> as it first shows (pv/foot/word/h1)", '#12141f', 'RoseMeridian'])
+  assert.deepEqual([f.fromFile, f.byHand], [[], null])
+  assert.deepEqual(r.carried, ['world_auto.gd', 'page_auto.gd', 'works_auto.gd', 'stage_auto.gd', 'sound_auto.gd', 'sky_auto.gd', 'shore_auto.gd', 'graphics_auto.gd'])
+  // Experience.clarity only draws <Viewer design factory poster/>: the page is Viewer's script and markup, given what Experience gives it
+  assert.ok(f.notes.includes('the page only draws <Viewer>: it is carried as ../exhibit/Viewer.clarity, given what the page gives it (design, factory, poster)'), f.notes.join('\n'))
+  const read = fs.readFileSync(path.join(dir, 'work/out/page-read.clarity'), 'utf8')
+  assert.match(read, /^import \{World\} from "\.\.\/exhibit\/World\.clarity"\nimport \{makeSound\} from "\.\.\/exhibit\/sound\.js"/)
+  assert.ok(!read.includes('Viewer') && /\ncomponent Experience\(\)\{\n/.test(read))
+  assert.match(read, / const design=works\.find\(w=>w\.id==='boreal'\)\n const factory=\(createStage\)\n const reduce=matchMedia/)      // design={design} and poster={poster} are the page's own names already
+  assert.deepEqual(f.host.holder, { tag: 'World', part: 'pv/world/World', file: '../exhibit/World.clarity' })
+  // World draws <Primitive object={stage.root}/>: a thing of a name's
+  assert.match(fs.readFileSync(path.join(dir, 'work/out/world.js'), 'utf8'), /return \{mount,cleanup,props,created:attach,scene:stage\.root\}/)
+  // the sky's making paints a picture by code (new Uint8Array): what its update() holds is taken from the play
+  assert.deepEqual(Object.fromEntries(f.code.filter((c) => c.taken).map((c) => [c.file, c.taken])), { 'sky.js': { createAurora: ['root', 'noise', 'weather', 'shell', 'glow', 'pleats'] } })
+  // update(state, api) hands the scene's api to a function of another file (view): that call is kept and the file carried
+  const gd = (g) => fs.readFileSync(path.join(dir, 'work/game', g), 'utf8')
+  assert.match(gd('stage_auto.gd'), /\n\t\tBorealGraphics\.view\(api, s\.get\("aspect"\), /)
+  assert.match(gd('graphics_auto.gd'), /api\.get\("camera"\)\.place\(eye, target\)/)
+  assert.ok(f.code.find((c) => c.file === '../exhibit/graphics.js').keep === 'view(): *' && f.notCarried.includes('../seedpost/craftSolid.js'))
+  // the page's table: a click on a row of the <list> says which row, and how many rows there are is asked of the page
+  const table = JSON.parse(gd('page-bindings.json')), page = fs.readFileSync(path.join(dir, 'work/out/page.js'), 'utf8')
+  assert.deepEqual(table.events.filter((e) => e.rows).map((e) => [e.part, e.event]), [['pv/foot/instrument/tabs/button', 'click']])
+  assert.equal(table.parts['pv/foot/instrument/tabs/button'].count, 'count_0')
+  assert.match(page, /function count_0\(\)\{return \(design\.presets\)\.length\}\n function on_\d+\(e,row_\)\{const i=row_;change\(i\)\}/)
+  assert.deepEqual(table.parts['pv/foot/instrument/slider/input'].input, { type: 'range', min: '0', max: '100', step: '1' })
+  // the keys: those the handler names, then those it only asks about (/^[1-3]$/.test(k), k.startsWith('arrow'))
+  assert.deepEqual(f.ui.tried.keys, ['Escape', 'm', 'i', 'f', 'p', ' ', 'Home', 'ArrowLeft', 'ArrowRight', 'ArrowUp', '1', '2', '3', 'ArrowDown'])
+  assert.deepEqual(f.host.pad.pad, { A: ' ', Start: 'p', stick: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] })
+  assert.match(gd('page_auto.gd'), /JS\.regex_test\("\^\[1-3\]\$", "", k\)/); assert.match(gd('page_auto.gd'), /JS\.str_\(k\)\.begins_with\("arrow"\)/)
+  // data taken out of a list may lack a field (design.toggle), a table with names is asked by name (recipes[id]), a list is emptied (splice)
+  assert.match(gd('page_auto.gd'), /JS\.truthy\(design\.get\("toggle"\)\)/); assert.match(gd('sound_auto.gd'), /BorealSound\.recipes\.get\(id\)/); assert.match(gd('sound_auto.gd'), /for v in JS\.splice\(beds, 0\.0\):/)
+  assert.deepEqual(f.ui.states.map((s) => s.name), ['audible', 'paused', 'tr', 'cinema'])
+  assert.deepEqual(f.ui.live, { component: 'World', part: 'pv/world/World', prop: 'onMode', index: 0 })
+  // the play: every row clicked, the slider set, the wheel turned and two fingers on the layer that hears it
+  const trace = JSON.parse(gd('play-trace.json')), steps = trace.steps.map((s) => s.s)
+  assert.deepEqual(trace.surface.map((s) => [s[0], s[2]]), ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel'].map((t) => [t, 'pv/touch']))
+  assert.deepEqual([...new Set(steps.filter((s) => s[0] === 'click' && s[1] === 'pv/foot/instrument/tabs/button').map((s) => s[2]))].sort(), [0, 1, 2])
+  const set = steps.filter((s) => s[0] === 'press' && s[2] === 'input')
+  assert.ok(set.length >= 3 && set.every((s) => s[1] === 'pv/foot/instrument/slider/input' && /^\d+$/.test(s[3].value) && Number(s[3].value) <= 100), JSON.stringify(set.slice(0, 4)))
+  assert.ok(steps.some((s) => s[0] === 'screen' && s[1] === 'wheel' && Math.abs(s[4].deltaY) === 100) && steps.some((s) => s[0] === 'screen' && s[4]?.pointerId === 2))
+  assert.deepEqual([...new Set(steps.filter((s) => s[0] === 'key').map((s) => s[2]))].sort(), [...f.ui.tried.keys].sort())
+  const notes = JSON.parse(fs.readFileSync(path.join(dir, 'work/out/play-found.json'), 'utf8'))
+  assert.deepEqual(notes.notClicked, [])
+  assert.deepEqual([...f.play.clips].sort(), ['air.wav', 'cue0.wav', 'cue1.wav', 'cue2.wav', 'resonance.wav'])
+  // the camera is asked for its angle when the scene starts and again when the page is made again (a new camera)
+  const again = trace.steps.findIndex((s) => s.s[0] === 'again')
+  assert.ok(trace.steps[0].c?.[0][0] === 'perspective' || trace.steps.slice(0, 3).some((s) => s.c?.some((c) => c[0] === 'perspective')))
+  assert.ok(again > 0 && trace.steps[again].c?.some((c) => c[0] === 'perspective'), 'the page made again did not ask its new camera for its angle')
+  // every file made is the one proven in Godot (test/boreal/): the play test there came to 0 differ
+  for (const g of [...r.carried, 'page-bindings.json', 'boreal_game.gd', 'boreal_pad.gd', 'game.tscn']) {
+    assert.equal(gd(g), fs.readFileSync(path.join(PKG, 'test/boreal', g), 'utf8'), `${g} is not what was proven in Godot`)
+  }
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('a page that only hands on: read through, or said why not; a page with markup of its own is left as it is', () => {
+  const dir = tmp(), w = (name, text) => { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text); return path.join(dir, name) }
+  w('shared/Frame.clarity', `import {Node} from '@clarity-js/gl'\nimport {tone} from './tone.js'\nimport './frame.css'\ncomponent Frame(title,make,loud){\n state on=false\n const stage=make()\n onMount{tone(title)}\n render{<main class="fr"><h1>{title}</h1></main>}\n}\n`)
+  // what it hands on becomes names of the page's; the component's imports are found from where the page is; one both import is written once
+  const page = w('scene/Experience.clarity', `import {Frame} from '../shared/Frame.clarity'\nimport {Node} from '@clarity-js/gl'\nimport {build} from './build.js'\ncomponent Experience(){\n const title='A'+'B'\n render{<Frame title={title} make={build} loud/>}\n}\n`)
+  const r = readThrough(page, { repo: REPO })
+  assert.deepEqual(r.through, [{ tag: 'Frame', file: path.join(dir, 'shared/Frame.clarity'), given: ['title', 'make', 'loud'] }])
+  assert.equal(r.text, `import {tone} from "../shared/tone.js"\nimport "../shared/frame.css"\nimport {Node} from '@clarity-js/gl'\nimport {build} from './build.js'\ncomponent Experience(){\n\n const title='A'+'B'\n const make=(build)\n const loud=true\n state on=false\n const stage=make()\n onMount{tone(title)}\n render{<main class="fr"><h1>{title}</h1></main>}\n\n}\n`)
+  // a page with markup of its own, and one that draws a component that is not the scene's own
+  assert.equal(readThrough(w('own/Experience.clarity', `import {Frame} from '../shared/Frame.clarity'\ncomponent Experience(){\n render{<div><Frame title="x"/></div>}\n}\n`), { repo: REPO }), null)
+  assert.equal(readThrough(w('gl/Experience.clarity', `import {Scene} from '@clarity-js/gl'\ncomponent Experience(){\n render{<Scene label="x"/>}\n}\n`), { repo: REPO }), null)
+  // what cannot be read through is said, not guessed around
+  const why = (text) => readThrough(w('no/Experience.clarity', text), { repo: REPO }).why
+  assert.match(why(`import {Frame} from '../shared/Frame.clarity'\ncomponent Experience(){\n state n=0\n render{<Frame title={n}/>}\n}\n`), /has state, effects or onMount of its own/)
+  assert.match(why(`import {Frame} from '../shared/Frame.clarity'\ncomponent Experience(){\n const stage=1\n render{<Frame title="x"/>}\n}\n`), /both call something stage/)
+  assert.match(why(`import {Frame} from '../shared/Frame.clarity'\ncomponent Experience(){\n render{<Frame title="x" colour="red"/>}\n}\n`), /hands it colour, which Frame does not take/)
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
@@ -146,4 +320,39 @@ test('the gamepad: suggested by the page\'s keys, the file over it button by but
   assert.deepEqual(p.unbound, [])
   assert.throws(() => padOf(found, { Z: 'q' }, table), /no button Z/)
   assert.throws(() => padOf(found, { stick: 'ArrowUp' }, table), /stick is the arrows/)
+})
+
+test('the picture: what Godot\'s Compatibility renderer does to a written colour is undone before it is written', () => {
+  // as that renderer shows a colour written as it is: a dark one darker, a faint one not at all
+  assert.equal(Math.round(compatibilityShows(51 / 255) * 255), 50)
+  assert.equal(compatibilityShows(4 / 255), 0)
+  assert.equal(compatibilityShows(6 / 255), 0)
+  // and as it shows the one written for it: the colour meant, all the way down to black
+  for (let v = 0; v <= 255; v++) assert.ok(Math.abs(compatibilityShows(compatibilityMeant(v / 255)) * 255 - v) < 1e-3, `${v} of 255 comes back as itself`)
+  assert.ok(compatibilityShows(compatibilityMeant(0.4 / 255)) * 255 > 0.39, 'a light too faint for one step of 255 is still there to be added up')
+  assert.equal(compatibilityMeant(7), compatibilityMeant(1))
+  // the shader says the same: the screen's branch goes through it, with the numbers of the function above
+  const made = translate({ vertex: 'in vec3 position; uniform mat4 projectionMatrix, viewMatrix; void main(){ gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
+    fragment: 'out vec4 pixel; void main(){ pixel = vec4(.02, .01, .03, 0.); }', blend: 'add', depthWrite: false, cull: 'none' }, { position: { size: 3 }, others: [] })
+  assert.match(made.code, /ALBEDO = OUTPUT_IS_SRGB \? clarity_screen_as_meant\(pixel\.rgb\) : clarity_screen_to_linear\(pixel\.rgb\);/)
+  assert.match(made.code, /for \(int i = 0; i < 3; i\+\+\) \{ x -= \(x \* \(x \* \(x \* 0\.305306011 \+ 0\.682171111\) \+ 0\.012522878\) - light\) \/ \(x \* \(x \* 0\.915918033 \+ 1\.364342222\) \+ 0\.012522878\); \}/)
+  assert.match(made.code, /ALPHA = 1\.0;/)
+})
+
+test('a class the markup works out: every value the play gave it, for the page to be measured under', () => {
+  const bindings = [
+    { part: 'a/bar', kind: 'attr', name: 'class', rows: true, fn: 'bind_1' },
+    { part: 'a/note', kind: 'attr', name: 'class', fn: 'bind_2' },
+    { part: 'a/same', kind: 'attr', name: 'class', fn: 'bind_3' },
+    { part: 'a/note', kind: 'attr', name: 'style', fn: 'bind_4' },
+    { part: 'a/note', kind: 'text', slot: 0, fn: 'bind_5' },
+  ]
+  const trace = { steps: [
+    { s: ['look'], b: { bind_1: ['hot ', '', ''], bind_2: 'note ', bind_3: 'still', bind_4: 'left:3%', bind_5: 'go' } },
+    { s: ['time', 4], b: { bind_1: ['hot ', 'hot  window', 'limit'], bind_2: null } },
+    { s: ['time', 4], b: { bind_2: 'note green' } },
+    { s: ['end'] },
+  ] }
+  assert.deepEqual(classesPlayed(bindings, trace), { 'a/bar': ['', 'hot', 'hot window', 'limit'], 'a/note': ['note', 'note green'] })
+  assert.deepEqual(classesPlayed(bindings, { steps: [] }), {})
 })

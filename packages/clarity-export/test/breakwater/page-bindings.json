@@ -1,0 +1,1139 @@
+{
+ "format": "clarity-page-bindings",
+ "version": 1,
+ "component": "Experience",
+ "from": "breakwater/Experience.clarity",
+ "parts": {
+  "bw": {
+   "tag": "article",
+   "classes": [
+    "bw"
+   ]
+  },
+  "bw/world": {
+   "tag": "div",
+   "classes": [
+    "bw-world"
+   ]
+  },
+  "bw/world/poster": {
+   "tag": "img",
+   "classes": [
+    "bw-poster"
+   ]
+  },
+  "bw/top": {
+   "tag": "header",
+   "classes": [
+    "bw-top"
+   ]
+  },
+  "bw/top/maker": {
+   "tag": "button",
+   "classes": [
+    "bw-maker"
+   ]
+  },
+  "bw/top/maker/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "bw/top/course": {
+   "tag": "div",
+   "classes": [
+    "bw-course"
+   ]
+  },
+  "bw/top/course/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "bw/top/course/div": {
+   "tag": "div",
+   "classes": []
+  },
+  "bw/top/course/div/i": {
+   "tag": "i",
+   "classes": []
+  },
+  "bw/top/course/small": {
+   "tag": "small",
+   "classes": []
+  },
+  "bw/top/topbuttons": {
+   "tag": "div",
+   "classes": [
+    "bw-topbuttons"
+   ]
+  },
+  "bw/top/topbuttons/button": {
+   "tag": "button",
+   "classes": []
+  },
+  "bw/top/topbuttons/button2": {
+   "tag": "button",
+   "classes": []
+  },
+  "bw/intro": {
+   "tag": "section",
+   "classes": [
+    "bw-intro"
+   ]
+  },
+  "bw/intro/kicker": {
+   "tag": "p",
+   "classes": [
+    "bw-kicker"
+   ]
+  },
+  "bw/intro/kicker/i": {
+   "tag": "i",
+   "classes": []
+  },
+  "bw/intro/kicker/b": {
+   "tag": "b",
+   "classes": []
+  },
+  "bw/intro/h1": {
+   "tag": "h1",
+   "classes": []
+  },
+  "bw/intro/h1/br": {
+   "tag": "br",
+   "classes": []
+  },
+  "bw/intro/h1/em": {
+   "tag": "em",
+   "classes": []
+  },
+  "bw/intro/desc": {
+   "tag": "p",
+   "classes": [
+    "bw-desc"
+   ]
+  },
+  "bw/intro/compat": {
+   "tag": "p",
+   "classes": [
+    "bw-compat"
+   ]
+  },
+  "bw/intro/go": {
+   "tag": "button",
+   "classes": [
+    "bw-go"
+   ]
+  },
+  "bw/intro/go/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "bw/count": {
+   "tag": "div",
+   "classes": [
+    "bw-count"
+   ]
+  },
+  "bw/count/small": {
+   "tag": "small",
+   "classes": []
+  },
+  "bw/count/strong": {
+   "tag": "strong",
+   "classes": []
+  },
+  "bw/clock": {
+   "tag": "div",
+   "classes": [
+    "bw-clock"
+   ]
+  },
+  "bw/clock/b": {
+   "tag": "b",
+   "classes": []
+  },
+  "bw/clock/small": {
+   "tag": "small",
+   "classes": []
+  },
+  "bw/clock/traffic": {
+   "tag": "small",
+   "classes": [
+    "bw-traffic"
+   ]
+  },
+  "bw/feedback": {
+   "tag": "div",
+   "classes": []
+  },
+  "bw/intro2": {
+   "tag": "section",
+   "classes": [
+    "bw-intro",
+    "bw-result"
+   ]
+  },
+  "bw/intro2/kicker": {
+   "tag": "p",
+   "classes": [
+    "bw-kicker"
+   ]
+  },
+  "bw/intro2/kicker/i": {
+   "tag": "i",
+   "classes": []
+  },
+  "bw/intro2/kicker/b": {
+   "tag": "b",
+   "classes": []
+  },
+  "bw/intro2/h1": {
+   "tag": "h1",
+   "classes": []
+  },
+  "bw/intro2/strong": {
+   "tag": "strong",
+   "classes": []
+  },
+  "bw/intro2/desc": {
+   "tag": "p",
+   "classes": [
+    "bw-desc"
+   ]
+  },
+  "bw/intro2/go": {
+   "tag": "button",
+   "classes": [
+    "bw-go"
+   ]
+  },
+  "bw/intro2/go/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "bw/pause": {
+   "tag": "div",
+   "classes": [
+    "bw-pause"
+   ]
+  },
+  "bw/pause/h2": {
+   "tag": "h2",
+   "classes": []
+  },
+  "bw/pause/go": {
+   "tag": "button",
+   "classes": [
+    "bw-go"
+   ]
+  },
+  "bw/pause/go/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "bw/foot": {
+   "tag": "footer",
+   "classes": [
+    "bw-foot"
+   ]
+  },
+  "bw/foot/manual": {
+   "tag": "div",
+   "classes": [
+    "bw-manual"
+   ]
+  },
+  "bw/foot/manual/p": {
+   "tag": "p",
+   "classes": []
+  },
+  "bw/foot/manual/p/b": {
+   "tag": "b",
+   "classes": []
+  },
+  "bw/foot/manual/key-hint": {
+   "tag": "small",
+   "classes": [
+    "bw-key-hint"
+   ]
+  },
+  "bw/foot/manual/finger-hint": {
+   "tag": "small",
+   "classes": [
+    "bw-finger-hint"
+   ]
+  },
+  "bw/foot/gauges": {
+   "tag": "div",
+   "classes": [
+    "bw-gauges"
+   ]
+  },
+  "bw/foot/gauges/revs": {
+   "tag": "div",
+   "classes": [
+    "bw-revs"
+   ]
+  },
+  "bw/foot/gauges/revs/hot": {
+   "tag": "i",
+   "classes": [],
+   "rows": true
+  },
+  "bw/foot/gauges/read": {
+   "tag": "div",
+   "classes": [
+    "bw-read"
+   ]
+  },
+  "bw/foot/gauges/read/gear": {
+   "tag": "span",
+   "classes": [
+    "bw-gear"
+   ]
+  },
+  "bw/foot/gauges/read/span": {
+   "tag": "span",
+   "classes": []
+  },
+  "bw/foot/gauges/read/b": {
+   "tag": "b",
+   "classes": []
+  },
+  "bw/foot/gauges/read/span2": {
+   "tag": "span",
+   "classes": []
+  },
+  "bw/touch": {
+   "tag": "nav",
+   "classes": [
+    "bw-touch"
+   ]
+  },
+  "bw/touch/div": {
+   "tag": "div",
+   "classes": []
+  },
+  "bw/touch/div/button": {
+   "tag": "button",
+   "classes": []
+  },
+  "bw/touch/div/button2": {
+   "tag": "button",
+   "classes": []
+  },
+  "bw/touch/div2": {
+   "tag": "div",
+   "classes": []
+  },
+  "bw/touch/div2/button": {
+   "tag": "button",
+   "classes": []
+  },
+  "bw/touch/div2/shift": {
+   "tag": "button",
+   "classes": []
+  },
+  "bw/notes": {
+   "tag": "dialog",
+   "classes": [
+    "bw-notes"
+   ]
+  },
+  "bw/notes/x": {
+   "tag": "button",
+   "classes": [
+    "bw-x"
+   ]
+  },
+  "bw/notes/h2": {
+   "tag": "h2",
+   "classes": []
+  },
+  "bw/notes/p": {
+   "tag": "p",
+   "classes": []
+  },
+  "bw/notes/p2": {
+   "tag": "p",
+   "classes": []
+  },
+  "bw/notes/p3": {
+   "tag": "p",
+   "classes": []
+  },
+  "bw/notes/p3/a": {
+   "tag": "a",
+   "classes": []
+  },
+  "bw/notes/p4": {
+   "tag": "p",
+   "classes": []
+  },
+  "bw/notes/p4/a": {
+   "tag": "a",
+   "classes": [],
+   "href": "https://x.com/threejs/status/2128293361866231903"
+  },
+  "bw/notes/p5": {
+   "tag": "p",
+   "classes": []
+  },
+  "bw/notes/p5/a": {
+   "tag": "a",
+   "classes": [],
+   "href": "/showcase"
+  },
+  "bw/notes/p5/a2": {
+   "tag": "a",
+   "classes": [],
+   "href": "/demos/BorrowedLight.html"
+  }
+ },
+ "bindings": [
+  {
+   "part": "bw",
+   "kind": "attr",
+   "name": "data-phase",
+   "fn": "bind_0",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw",
+   "kind": "attr",
+   "name": "data-distance",
+   "fn": "bind_1",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw",
+   "kind": "attr",
+   "name": "data-gear",
+   "fn": "bind_2",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw",
+   "kind": "attr",
+   "name": "data-lane",
+   "fn": "bind_3",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw",
+   "kind": "attr",
+   "name": "data-rpm",
+   "fn": "bind_4",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw",
+   "kind": "attr",
+   "name": "data-paused",
+   "fn": "bind_5",
+   "reads": [
+    "paused"
+   ]
+  },
+  {
+   "part": "bw/world/poster",
+   "kind": "when",
+   "fn": "bind_6",
+   "reads": [
+    "graphics"
+   ]
+  },
+  {
+   "part": "bw/world/poster",
+   "kind": "attr",
+   "name": "src",
+   "fn": "bind_7",
+   "reads": []
+  },
+  {
+   "part": "bw/top/course/span",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_8",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/top/course/div",
+   "kind": "attr",
+   "name": "aria-valuenow",
+   "fn": "bind_9",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/top/course/div/i",
+   "kind": "attr",
+   "name": "style",
+   "fn": "bind_10",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/top/course/small",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_11",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/top/topbuttons/button",
+   "kind": "attr",
+   "name": "aria-pressed",
+   "fn": "bind_12",
+   "reads": [
+    "muted"
+   ]
+  },
+  {
+   "part": "bw/top/topbuttons/button",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_13",
+   "reads": [
+    "muted"
+   ]
+  },
+  {
+   "part": "bw/top/topbuttons/button2",
+   "kind": "when",
+   "fn": "bind_14",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/top/topbuttons/button2",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_15",
+   "reads": [
+    "paused"
+   ]
+  },
+  {
+   "part": "bw/intro",
+   "kind": "when",
+   "fn": "bind_16",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro/kicker",
+   "kind": "when",
+   "fn": "bind_17",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro/kicker/i",
+   "kind": "when",
+   "fn": "bind_18",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro/kicker/b",
+   "kind": "when",
+   "fn": "bind_19",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro/h1",
+   "kind": "when",
+   "fn": "bind_20",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro/h1/br",
+   "kind": "when",
+   "fn": "bind_21",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro/h1/em",
+   "kind": "when",
+   "fn": "bind_22",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro/desc",
+   "kind": "when",
+   "fn": "bind_23",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro/compat",
+   "kind": "when",
+   "fn": "bind_24",
+   "reads": [
+    "graphics",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro/go",
+   "kind": "when",
+   "fn": "bind_25",
+   "reads": [
+    "graphics",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro/go",
+   "kind": "attr",
+   "name": "disabled",
+   "fn": "bind_26",
+   "reads": [
+    "graphics"
+   ]
+  },
+  {
+   "part": "bw/intro/go",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_27",
+   "reads": [
+    "graphics"
+   ]
+  },
+  {
+   "part": "bw/intro/go/span",
+   "kind": "when",
+   "fn": "bind_28",
+   "reads": [
+    "graphics",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/count",
+   "kind": "when",
+   "fn": "bind_29",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/count/small",
+   "kind": "when",
+   "fn": "bind_30",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/count/strong",
+   "kind": "when",
+   "fn": "bind_31",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/count/strong",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_32",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/clock",
+   "kind": "when",
+   "fn": "bind_33",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/clock/b",
+   "kind": "when",
+   "fn": "bind_34",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/clock/b",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_35",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/clock/small",
+   "kind": "when",
+   "fn": "bind_36",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/clock/small",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_37",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/clock/small",
+   "kind": "text",
+   "slot": 1,
+   "fn": "bind_38",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/clock/traffic",
+   "kind": "when",
+   "fn": "bind_39",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/clock/traffic",
+   "kind": "text",
+   "slot": 1,
+   "fn": "bind_40",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/feedback",
+   "kind": "when",
+   "fn": "bind_41",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/feedback",
+   "kind": "attr",
+   "name": "class",
+   "fn": "bind_42",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/feedback",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_43",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2",
+   "kind": "when",
+   "fn": "bind_44",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/kicker",
+   "kind": "when",
+   "fn": "bind_45",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/kicker/i",
+   "kind": "when",
+   "fn": "bind_46",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/kicker/b",
+   "kind": "when",
+   "fn": "bind_47",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/h1",
+   "kind": "when",
+   "fn": "bind_48",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/h1",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_49",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/strong",
+   "kind": "when",
+   "fn": "bind_50",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/strong",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_51",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/desc",
+   "kind": "when",
+   "fn": "bind_52",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/desc",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_53",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/desc",
+   "kind": "text",
+   "slot": 1,
+   "fn": "bind_54",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/desc",
+   "kind": "text",
+   "slot": 3,
+   "fn": "bind_55",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/go",
+   "kind": "when",
+   "fn": "bind_56",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/intro2/go/span",
+   "kind": "when",
+   "fn": "bind_57",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/pause",
+   "kind": "when",
+   "fn": "bind_58",
+   "reads": [
+    "paused"
+   ]
+  },
+  {
+   "part": "bw/pause/h2",
+   "kind": "when",
+   "fn": "bind_59",
+   "reads": [
+    "paused"
+   ]
+  },
+  {
+   "part": "bw/pause/go",
+   "kind": "when",
+   "fn": "bind_60",
+   "reads": [
+    "paused"
+   ]
+  },
+  {
+   "part": "bw/pause/go/span",
+   "kind": "when",
+   "fn": "bind_61",
+   "reads": [
+    "paused"
+   ]
+  },
+  {
+   "part": "bw/foot/manual/key-hint",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_62",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/foot/manual/finger-hint",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_63",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/foot/gauges/revs/hot",
+   "kind": "attr",
+   "name": "class",
+   "rows": true,
+   "fn": "bind_64",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/foot/gauges/read/gear",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_65",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/foot/gauges/read/b",
+   "kind": "text",
+   "slot": 0,
+   "fn": "bind_66",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/touch",
+   "kind": "when",
+   "fn": "bind_67",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/touch/div",
+   "kind": "when",
+   "fn": "bind_68",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/touch/div/button",
+   "kind": "when",
+   "fn": "bind_69",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/touch/div/button2",
+   "kind": "when",
+   "fn": "bind_70",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/touch/div2",
+   "kind": "when",
+   "fn": "bind_71",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/touch/div2/button",
+   "kind": "when",
+   "fn": "bind_72",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/touch/div2/shift",
+   "kind": "when",
+   "fn": "bind_73",
+   "reads": [
+    "paused",
+    "s"
+   ]
+  },
+  {
+   "part": "bw/touch/div2/shift",
+   "kind": "attr",
+   "name": "class",
+   "fn": "bind_74",
+   "reads": [
+    "s"
+   ]
+  },
+  {
+   "part": "bw/notes/p3/a",
+   "kind": "attr",
+   "name": "href",
+   "fn": "bind_75",
+   "reads": []
+  },
+  {
+   "part": "bw/notes/p3/a",
+   "kind": "text",
+   "slot": 1,
+   "fn": "bind_76",
+   "reads": []
+  }
+ ],
+ "events": [
+  {
+   "part": "bw/top/maker",
+   "event": "click",
+   "fn": "on_0"
+  },
+  {
+   "part": "bw/top/topbuttons/button",
+   "event": "click",
+   "fn": "on_1"
+  },
+  {
+   "part": "bw/top/topbuttons/button2",
+   "event": "click",
+   "fn": "on_2"
+  },
+  {
+   "part": "bw/intro/go",
+   "event": "click",
+   "fn": "on_3"
+  },
+  {
+   "part": "bw/intro2/go",
+   "event": "click",
+   "fn": "on_4"
+  },
+  {
+   "part": "bw/pause/go",
+   "event": "click",
+   "fn": "on_5"
+  },
+  {
+   "part": "bw/touch/div/button",
+   "event": "click",
+   "fn": "on_6"
+  },
+  {
+   "part": "bw/touch/div/button2",
+   "event": "click",
+   "fn": "on_7"
+  },
+  {
+   "part": "bw/touch/div2/button",
+   "event": "click",
+   "fn": "on_8"
+  },
+  {
+   "part": "bw/touch/div2/shift",
+   "event": "click",
+   "fn": "on_9"
+  },
+  {
+   "part": "bw/notes/x",
+   "event": "click",
+   "fn": "on_10"
+  }
+ ],
+ "children": [
+  {
+   "part": "bw/world/World",
+   "tag": "World",
+   "fn": "child_0",
+   "params": [
+    "picture",
+    "onGraphics"
+   ],
+   "reads": [
+    "s"
+   ]
+  }
+ ],
+ "state": [
+  "s",
+  "muted",
+  "paused",
+  "graphics"
+ ]
+}

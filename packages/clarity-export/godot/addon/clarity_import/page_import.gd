@@ -221,6 +221,9 @@ func make(e: Dictionary, parent: Control, inside: Array, is_page: bool, lean: fl
 		var part := String(e.part)
 		node.set_meta("part", part)
 		node.set_meta("parent_part", part.get_base_dir())
+		# a part there is several of (the rows of a <list>): its place among them
+		if e.get("row") != null:
+			node.set_meta("row", int(e.row))
 		by_part[part] = node
 	# how far the part's own transform moves it (translateX(-50%)): a `left:` worked out later is measured from there
 	if e.get("shift") != null:
@@ -257,6 +260,33 @@ func make(e: Dictionary, parent: Control, inside: Array, is_page: bool, lean: fl
 		photo.name = "Picture"
 		node.add_child(photo)
 		photo.owner = top
+	# a class the markup works out (class={…}): how the part looks under each value the play gave it (dump-ui.mjs). A
+	# look that is a picture lies beside the part's own (Class_0, Class_1 …, hidden); one that is colours is kept as
+	# numbers. The page's runtime puts on the one its binding says (metadata "classes": the class → its look).
+	if e.get("classes") != null:
+		var looks := {}
+		var made := {}
+		for value in e.classes:
+			var c: Dictionary = e.classes[value]
+			var look := {"opacity": float(c.get("opacity", 1.0))}
+			if c.get("picture") != null:
+				var key := "%s|%s" % [c.picture.file, c.picture.box]
+				if not made.has(key):
+					var other := picture(c.picture, box)
+					other.name = "Class_%d" % made.size()
+					other.visible = false
+					node.add_child(other)
+					other.owner = top
+					made[key] = String(other.name)
+				look["picture"] = made[key]
+			if c.get("bg") != null:
+				look["bg"] = c.bg
+			if c.get("border") != null:
+				look["border"] = c.border.colour
+			if c.get("colour") != null:
+				look["colour"] = c.colour
+			looks[String(value)] = look
+		node.set_meta("classes", looks)
 	var index := 0
 	for t in e.texts:
 		if t.get("baked", false):
@@ -302,6 +332,21 @@ func make(e: Dictionary, parent: Control, inside: Array, is_page: bool, lean: fl
 		press.disabled = bool(e.get("disabled", false))
 		node.add_child(press)
 		press.owner = top
+	# an <input type="range">: a slider a person moves, between the page's ends and in its steps. It is Godot's own
+	# slider in the page's place; how the page drew its own is not carried
+	if e.get("input") != null and String(e.input.get("type", "")) == "range":
+		var said := func(k: String, otherwise: float) -> float: return String(e.input.get(k, "")).to_float() if String(e.input.get(k, "")).is_valid_float() else otherwise
+		var slide := HSlider.new()
+		slide.name = "Slide"
+		slide.min_value = said.call("min", 0.0)
+		slide.max_value = said.call("max", 100.0)
+		slide.step = said.call("step", 1.0)
+		slide.value = said.call("value", slide.min_value)
+		slide.editable = not bool(e.get("disabled", false))
+		slide.focus_mode = Control.FOCUS_NONE
+		slide.set_anchors_preset(Control.PRESET_FULL_RECT)
+		node.add_child(slide)
+		slide.owner = top
 	return node
 
 ## The page's font file with the weight, lean and letter spacing the words had.

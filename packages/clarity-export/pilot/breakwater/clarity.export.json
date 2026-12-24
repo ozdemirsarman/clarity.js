@@ -1,0 +1,5 @@
+{
+  "$comment": "What is said by hand for Breakwater Run: the app's id, and one button of the gamepad the source cannot say (Start pauses: the page pauses on P only while a race is on, so trying the page at rest does not find it; A and the stick are what the page's keys suggest). Everything else is found in the scene: its files, its page, its sound, what its making functions hold.",
+  "bundle": "com.wizulabs.breakwaterrun",
+  "pad": { "Start": "p" }
+}

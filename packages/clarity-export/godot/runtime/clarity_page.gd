@@ -8,7 +8,8 @@ extends CanvasLayer
 ## After anything happens (a press, a key, a touch, a frame) the bindings are worked out again and put on their node,
 ## as Clarity's signals do it in the browser: only those that read a state that changed since they last ran (the table
 ## says which state each one reads). A table without that list has all of them worked out every time:
-## words, whether a part is there (<when>), a button that cannot be pressed, a mark's place (left:…%). A class or the
+## words, whether a part is there (<when>), a button that cannot be pressed, a mark's place (left:…%), the look of a
+## part under a class the markup works out (a gauge's bars lit one by one). A class or the
 ## page's language that brings one of the page's other states (paused, cinema, Turkish …) brings what the dump wrote
 ## of it: another picture, parts that go or come, parts that sit elsewhere.
 ## The page's script reaches the page through the statics here, as js2gd writes them: window and document listeners,
@@ -51,6 +52,34 @@ class Media:
 	func removeEventListener(_type: String, f: Callable) -> void:
 		heard.erase(f)
 
+## location: a page's address. A game has none: nothing comes after a ? (search), and its path is "/".
+class Location:
+	extends RefCounted
+	var search := ""
+	var pathname := "/"
+	var hash := ""
+	var href := "/"
+	var origin := ""
+	var host := ""
+static var location := Location.new()
+
+## new URLSearchParams(text): what comes after the ? of an address, name by name (has, get)
+class Query:
+	extends RefCounted
+	var held := {}
+	func _init(text: Variant = "") -> void:
+		for pair in str(text).trim_prefix("?").split("&", false):
+			var at: int = pair.find("=")
+			held[pair.substr(0, at).uri_decode() if at >= 0 else pair.uri_decode()] = pair.substr(at + 1).uri_decode() if at >= 0 else ""
+	func has(name: Variant) -> bool:
+		return held.has(str(name))
+	func get_(name: Variant) -> Variant:
+		return held.get(str(name))
+
+## document.activeElement: the part that holds the focus. Nothing does here: keys reach the page whatever was pressed last.
+static func focused() -> Variant:
+	return null
+
 ## An event as the page's functions read it: a browser event's fields, filled from Godot's input.
 class PageEvent:
 	extends RefCounted
@@ -63,6 +92,8 @@ class PageEvent:
 	var shiftKey := false
 	var clientX := 0.0
 	var clientY := 0.0
+	var deltaX := 0.0
+	var deltaY := 0.0
 	var button := 0
 	var pointerId := 1
 	var isPrimary := true
@@ -82,6 +113,14 @@ class Target:
 	extends RefCounted
 	var part := ""
 	var tag := ""
+	var value: Variant = ""             # what an <input> holds now
+	var box := Rect2()                  # where it is on the screen (a layer over the scene: the whole window)
+	var clientWidth: float:
+		get: return box.size.x
+	var clientHeight: float:
+		get: return box.size.y
+	func getBoundingClientRect() -> Dictionary:
+		return {"left": box.position.x, "top": box.position.y, "x": box.position.x, "y": box.position.y, "width": box.size.x, "height": box.size.y, "right": box.end.x, "bottom": box.end.y}
 	func closest(selector: String) -> Variant:
 		for one in selector.split(","):
 			if one.strip_edges() == tag:
@@ -104,6 +143,11 @@ class Part:
 		page.open_dialog(self)
 	func close() -> void:
 		page.close_dialog(self)
+	## a part asked to take the focus: keys reach the page whatever holds it, so nothing to do
+	func focus(_how: Variant = null) -> void:
+		pass
+	func blur() -> void:
+		pass
 
 # ── the running page ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -111,6 +155,7 @@ var page: Control                    # page.tscn
 var component                        # the page's script, as js2gd carried it
 var table := {}                      # <page>-bindings.json
 var nodes := {}                      # part → its node
+var rows := {}                       # a part there is several of (the rows of a <list>) → its nodes, in their order
 var children := {}                   # part → the component made there (<World …/>)
 var attrs := {}                      # part → {attribute: value}, as the bindings left them
 var shown := {}                      # part → whether its <when> lets it be there
@@ -150,7 +195,14 @@ func setup(scene: PackedScene, bindings_path: String, script_instance, makers: D
 	looked = false
 	for n in page.find_children("*", "Control", true, false):
 		if n.has_meta("part"):
-			nodes[String(n.get_meta("part"))] = n
+			var named := String(n.get_meta("part"))
+			nodes[named] = n
+			if n.has_meta("row"):
+				if not rows.has(named):
+					rows[named] = []
+				rows[named].append(n)
+	for named in rows:
+		rows[named].sort_custom(func(a, b): return int(a.get_meta("row")) < int(b.get_meta("row")))
 	states = page.get_meta("states", [])
 	for n in page.find_children("*", "Control", true, false):
 		for k in n.get_meta_list():
@@ -213,12 +265,29 @@ func wire(ev: Dictionary) -> void:
 	if type == "close":
 		closers[part] = ev.fn
 		return
+	# on a row of a <list>: each row's own button, which says which row it is
+	if ev.get("rows", false):
+		var each: Array = rows.get(part, [node] if node else [])
+		for i in each.size():
+			var row_press: Button = each[i].get_node_or_null("Press")
+			if row_press == null:
+				continue
+			match type:
+				"click": row_press.pressed.connect(func() -> void: fire(ev.fn, event_of("click", part), i))
+				"pointerdown": row_press.button_down.connect(func() -> void: fire(ev.fn, event_of("pointerdown", part), i))
+				"pointerup", "lostpointercapture": row_press.button_up.connect(func() -> void: fire(ev.fn, event_of(type, part), i))
+		return
+	# an <input> a person slides (page_import.gd made it a slider): its value, as the browser says it (a word)
+	var slide: Range = node.get_node_or_null("Slide") if node else null
+	if slide != null and type in ["input", "change"]:
+		slide.value_changed.connect(func(v: float) -> void: fire(ev.fn, event_of(type, part, {"value": JS.str_(v)})))
+		return
 	if press == null:
 		# a part with no node that takes pointers and is not a button: a layer over the scene (it was left out of the
 		# dump for that), which takes what the screen behind the interface is given. A button with no node is not on
 		# this screen (the page shows it on a touch screen only, say).
 		var tag := String(table.parts[part].tag) if table.parts.has(part) else ""
-		if type.begins_with("pointer") and node == null and not tag in ["button", "a"]:
+		if (type.begins_with("pointer") or type == "wheel") and node == null and not tag in ["button", "a"]:
 			surface.append([type, ev.fn, part])
 		return
 	match type:
@@ -230,18 +299,28 @@ func wire(ev: Dictionary) -> void:
 func event_of(type: String, part: String, fields := {}) -> PageEvent:
 	var e := PageEvent.new()
 	e.type = type
-	if part != "":
-		var t := Target.new()
-		t.part = part
-		t.tag = String(table.parts[part].tag) if table.parts.has(part) else ""
-		e.target = t
-		e.currentTarget = t
+	# an event with no part of its own (a key the window hears) has the page's body as its target, as in a browser
+	var t := Target.new()
+	t.part = part
+	t.tag = (String(table.parts[part].tag) if table.parts.has(part) else "") if part != "" else "body"
+	# a part with a node is where its node is; a layer over the scene (no node) is as large as the window
+	var node: Control = nodes.get(part)
+	t.box = node.get_global_rect() if node != null else Rect2(Vector2.ZERO, Clarity.window_size())
+	e.target = t
+	e.currentTarget = t
 	for k in fields:
-		e.set(k, fields[k])
+		if k == "value":
+			t.value = fields[k]         # what an <input> holds is its own, not the event's
+		elif k != "row":
+			e.set(k, fields[k])
 	return e
 
-func fire(fn: String, e: PageEvent) -> void:
-	component.call(fn, e)
+## An on:event's function called; on a row of a <list> it is told which row (`row`: its place among the rows).
+func fire(fn: String, e: PageEvent, row := -1) -> void:
+	if row >= 0:
+		component.call(fn, e, float(row))
+	else:
+		component.call(fn, e)
 	refresh()
 
 # ── what the page is given: the same entry points for a person's input and for a test ──────────────────────────────
@@ -250,7 +329,7 @@ func fire(fn: String, e: PageEvent) -> void:
 func press(part: String, type := "click", fields := {}) -> void:
 	for ev in table.events:
 		if ev.part == part and ev.event == type:
-			fire(ev.fn, event_of(type, part, fields))
+			fire(ev.fn, event_of(type, part, fields), int(fields.get("row", 0)) if ev.get("rows", false) else -1)
 
 ## A key, as the window hears it (keydown / keyup). A modal dialog closes on Escape, as a browser's does.
 func key(type: String, name: String, fields := {}) -> void:
@@ -296,12 +375,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		held_pointer = event.pressed
 		screen("pointerdown" if event.pressed else "pointerup", event.position.x, event.position.y)
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		# a notch of the wheel, as a browser says it (down is more)
+		screen("wheel", event.position.x, event.position.y, {"deltaY": 100.0 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -100.0})
 	elif event is InputEventMouseMotion:
 		screen("pointermove", event.position.x, event.position.y)
-	elif event is InputEventScreenTouch and event.index == 0:
-		screen("pointerdown" if event.pressed else "pointerup", event.position.x, event.position.y)
-	elif event is InputEventScreenDrag and event.index == 0:
-		screen("pointermove", event.position.x, event.position.y)
+	elif event is InputEventScreenTouch:
+		# each finger is a pointer of its own (the first is the primary one)
+		screen("pointerdown" if event.pressed else "pointerup", event.position.x, event.position.y, {} if event.index == 0 else {"pointerId": event.index + 1, "isPrimary": false})
+	elif event is InputEventScreenDrag:
+		screen("pointermove", event.position.x, event.position.y, {} if event.index == 0 else {"pointerId": event.index + 1, "isPrimary": false})
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and component != null:
@@ -342,9 +425,12 @@ static func dom_key(e: InputEventKey) -> String:
 # ── a dialog ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 func find(selector: String) -> Variant:
+	# .class, or .class[open]: the part only while it is open (a dialog)
+	selector = selector.strip_edges()
 	if not selector.begins_with("."):
 		return null
-	var cls := selector.substr(1)
+	var only_open := selector.ends_with("[open]")
+	var cls := selector.substr(1).trim_suffix("[open]")
 	for p in table.parts:
 		if cls in table.parts[p].classes:
 			if not parts.has(p):
@@ -352,7 +438,7 @@ func find(selector: String) -> Variant:
 				made.part = p
 				made.page = self
 				parts[p] = made
-			return parts[p]
+			return null if only_open and not parts[p].open else parts[p]
 	return null
 
 func open_dialog(p: Part) -> void:
@@ -376,21 +462,41 @@ func refresh() -> void:
 	var all := not looked or not table.has("state")
 	looked = true
 	var any := all
+	var back := {}       # parts whose <when> has just let them be there again: what is bound on them is worked out anew
 	for b in table.bindings:
-		if not all and not reads_changed(b, changed):
+		var part := String(b.part)
+		# a binding on a part that is not there (its <when> says no) is not worked out, as Clarity does not: it has
+		# no value until the part is there again (the table lists a part's <when> before what else is bound on it)
+		if b.kind != "when" and not shown.get(part, true):
+			if values.get(b.fn) != null:
+				values[b.fn] = null
+			continue
+		if not all and not reads_changed(b, changed) and not back.has(part):
 			continue
 		any = true
 		var v = component.call(b.fn)
 		values[b.fn] = v
-		var part := String(b.part)
+		if b.kind == "when" and JS.truthy(v) and not shown.get(part, true):
+			back[part] = true
+		# a binding on the rows of a <list> gives a value for each row, in their order
+		var each: Array = rows.get(part, []) if b.get("rows", false) and v is Array else []
 		match String(b.kind):
-			"text": put_words(part, int(b.slot), JS.text(v))
+			"text":
+				if b.get("rows", false):
+					for i in mini(each.size(), v.size()):
+						put_words_on(each[i], int(b.slot), JS.text(v[i]))
+				else:
+					put_words(part, int(b.slot), JS.text(v))
 			"when": shown[part] = JS.truthy(v)
 			"attr":
 				if not attrs.has(part):
 					attrs[part] = {}
 				attrs[part][String(b.name)] = v
-				put_attribute(part, String(b.name), v)
+				if b.get("rows", false):
+					for i in mini(each.size(), v.size()):
+						put_attribute_on(each[i], String(b.name), v[i])
+				else:
+					put_attribute(part, String(b.name), v)
 	for c in table.children:
 		if not all and not reads_changed(c, changed):
 			continue
@@ -424,8 +530,10 @@ static func reads_changed(entry: Dictionary, changed: Dictionary) -> bool:
 
 func put_words(part: String, slot: int, text: String) -> void:
 	var node: Control = nodes.get(part)
-	if node == null:
-		return
+	if node != null:
+		put_words_on(node, slot, text)
+
+func put_words_on(node: Control, slot: int, text: String) -> void:
 	var label := node.get_node_or_null("Words" if slot == 0 else "Words%d" % (slot + 1)) as Label
 	if label and label.text != text:
 		var room: Variant = label.get_meta("reflow") if label.has_meta("reflow") else null
@@ -459,21 +567,68 @@ static func shift(node: Control, edges: Array, parent: Array) -> void:
 
 func put_attribute(part: String, name: String, v: Variant) -> void:
 	var node: Control = nodes.get(part)
-	if node == null:
-		return
+	if node != null:
+		put_attribute_on(node, name, v)
+
+func put_attribute_on(node: Control, name: String, v: Variant) -> void:
 	match name:
 		"disabled":
 			var press := node.get_node_or_null("Press") as Button
 			if press:
 				press.disabled = JS.truthy(v)
+			var slide_ := node.get_node_or_null("Slide") as Slider
+			if slide_:
+				slide_.editable = not JS.truthy(v)
+		"value":
+			# what an <input> holds, put there by the page: it is shown, not said back as a change
+			var slide := node.get_node_or_null("Slide") as Range
+			if slide:
+				slide.set_value_no_signal(JS.num(v))
 		"aria-label":
 			var press := node.get_node_or_null("Press") as Button
 			if press:
 				press.tooltip_text = JS.text(v)
+		"class":
+			# a class the markup works out: the look the dump measured under it (page_import.gd, metadata "classes"): its
+			# picture in place of the part's own, or its colours. A class the play never gave leaves the part as it is.
+			var looks: Dictionary = node.get_meta("classes", {})
+			var look: Variant = looks.get(" ".join(JS.text(v).split(" ", false)))
+			if look == null:
+				return
+			var own := String(look.get("picture", ""))
+			var has_own := own != "" and node.has_node(own)
+			for c in node.get_children():
+				var named := String(c.name)
+				if named == "Picture" or named.begins_with("Class_"):
+					c.visible = named == own if has_own else named == "Picture"
+			node.modulate.a = float(look.get("opacity", 1.0))
+			if node is Panel and (look.has("bg") or look.has("border")):
+				var style := node.get_theme_stylebox("panel") as StyleBoxFlat
+				if style:
+					if look.has("bg"):
+						style.bg_color = Color(look.bg[0], look.bg[1], look.bg[2], look.bg[3])
+					if look.has("border"):
+						style.border_color = Color(look.border[0], look.border[1], look.border[2], look.border[3])
+			if look.has("colour"):
+				for c in node.get_children():
+					if c is Label and c.label_settings != null:
+						c.label_settings.font_color = Color(look.colour[0], look.colour[1], look.colour[2], look.colour[3])
 		"style":
 			# left: n% — the part's place across what it sits in, less its own shift (translateX(-50%))
 			for rule in JS.text(v).split(";"):
 				var pair := rule.split(":")
+				# width: n% — the part as wide as that share of what it sits in, from the edge it is held to (a bar that fills)
+				if pair.size() == 2 and pair[0].strip_edges() == "width" and pair[1].strip_edges().ends_with("%"):
+					var within := node.get_parent() as Control
+					var wide := pair[1].strip_edges().trim_suffix("%").to_float() / 100.0 * within.size.x
+					if node.anchor_left == node.anchor_right:
+						if node.anchor_left >= 1.0:
+							node.offset_left = node.offset_right - wide
+						else:
+							node.offset_right = node.offset_left + wide
+					else:
+						node.anchor_right = node.anchor_left
+						node.offset_right = node.offset_left + wide
 				if pair.size() == 2 and pair[0].strip_edges() == "left" and pair[1].strip_edges().ends_with("%"):
 					var parent := node.get_parent() as Control
 					var width := node.offset_right - node.offset_left

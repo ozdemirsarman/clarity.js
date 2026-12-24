@@ -105,7 +105,7 @@ const comment = (lines) => lines.map((l) => `##   ${l}`).join('\n');
  *   pad, padFile           the file's pad mapping and the file's name
  * Returns { files: { name: text }, holder, pad } and throws when the page is one it cannot host yet.
  */
-export function makeHost({ name, title, node, top, components, kept, table, pageFound, code, sound, pad: given, padFile }) {
+export function makeHost({ name, title, node, top, components, kept, table, pageFound, code, sound, pad: given, padFile, made = false }) {
   const holds = (tag) => ['created', 'scene'].every((k) => (kept.get(tag) ?? []).includes(k));
   const holders = table.children.filter((c) => holds(c.tag));
   if (holders.length !== 1) throw new Error(holders.length
@@ -138,6 +138,9 @@ export function makeHost({ name, title, node, top, components, kept, table, page
     STATES: states.length ? '\n' + states.map((s) => `\t${gd(s.name)}: [${wayOf(s.go).map(gd).join(', ')}],`).join('\n') + '\n' : '',
     TOP_FILE: top.rel, HOLDER_FILE: holderOf.rel,
     AUDIO: sound ? `\tClarityAudio.dir = ${gd(`res://${name}/sound/`)}\n` : '',
+    // what the scene's making functions hold, as the play wrote it down (stage 5): read before anything is made, tied after
+    MADE: made ? `\tClarity.load_made(${gd(`res://${name}/game/made.json`)})\n` : '',
+    MADE_TIED: made ? `\tprint("clarity: %d things the play wrote down tied to the scene by their place" % Clarity.bind_made(scene))\n` : '',
     TOP: `${top.class}.${top.component}()`,
     MAKERS: makers, HOLDER_PART_GD: gd(holder.part),
   });
