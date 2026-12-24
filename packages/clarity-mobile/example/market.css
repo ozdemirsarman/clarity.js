@@ -1,23 +1,36 @@
-/* The example's look, and the two things a phone asks of it.
+/* The app's look, and the two things a phone asks of it.
    1. The status bar: the page runs under it (viewport-fit=cover). The head is fixed, as tall as the safe area plus
       its own row, with a background of its own, so a long list scrolls under the head and never behind the clock;
       the body starts below it by the same sum. The inset is added once, in the head, not on the page as well.
+      Put the inset on the page alone (body { padding-top: env(…) }) and it scrolls away with the content: the words
+      then run behind the clock.
    2. A finger: every control is at least 44 px high, and inputs are 16 px so iOS does not zoom into them. */
-:root { --head: 52px; --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px); color-scheme: light dark; }
-html, body { margin: 0; }
-.market { font: 16px/1.4 system-ui, sans-serif; min-height: 100dvh; background: Canvas; color: CanvasText; }
-.market-head { position: fixed; inset: 0 0 auto 0; z-index: 2; box-sizing: border-box; height: calc(var(--head) + var(--top)); padding: var(--top) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+:root { --head: 52px; --top: env(safe-area-inset-top, 0px); --right: max(16px, env(safe-area-inset-right, 0px)); --bottom: env(safe-area-inset-bottom, 0px); --left: max(16px, env(safe-area-inset-left, 0px)); }
+.market { font: 16px/1.4 system-ui, sans-serif; min-height: 100dvh; background: Canvas; color: CanvasText; text-align: start; }
+.market-head { position: fixed; inset: 0 0 auto 0; z-index: 2; box-sizing: border-box; height: calc(var(--head) + var(--top)); padding: var(--top) var(--right) 0 var(--left);
   display: flex; align-items: center; justify-content: space-between; background: Canvas; border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent); }
 .market-head h1 { font-size: 1.15rem; margin: 0; }
-.market-body { padding: calc(var(--head) + var(--top) + 12px) max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 16px; }
-.market button, .market input { font: inherit; min-height: 44px; box-sizing: border-box; }
-.market input { width: 100%; padding: 0 10px; }
+.market-head h1:focus { outline: none; }                 /* the router puts the focus here for a screen reader; there is nothing to press */
+.market-body { padding: calc(var(--head) + var(--top) + 12px) var(--right) 24px var(--left); display: grid; gap: 16px; }
+.market-body h2 { font-size: 1.05rem; margin: 0; }
+.market p { margin: 0; }
+.market button, .market input { font: inherit; min-height: 44px; box-sizing: border-box; border-radius: 8px; }
+/* (its colour said: iOS draws a submit button's words white, which nobody sees on a button with no fill) */
+.market button { padding: 0 14px; border: 1px solid color-mix(in srgb, currentColor 55%, transparent); background: transparent; color: CanvasText; }
+.market button:disabled { opacity: .5; }
+.market button[type=submit] { background: CanvasText; color: Canvas; }
+.market input { width: 100%; padding: 0 10px; border: 1px solid color-mix(in srgb, CanvasText 30%, transparent); background: Canvas; color: CanvasText; }
+.market a { color: inherit; }
 .market-add { display: grid; gap: 8px; }
+.market-empty { display: grid; gap: 8px; }
 .market-list { list-style: none; margin: 0; padding: 0; }
-.market-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; min-height: 44px; border-bottom: 1px solid color-mix(in srgb, CanvasText 10%, transparent); }
+.market-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; min-height: 52px; border-bottom: 1px solid color-mix(in srgb, CanvasText 10%, transparent); }
+.market-list span { overflow-wrap: anywhere; }
 .market-total { font-weight: 600; }
 .market-age, .market-notice { opacity: .8; }
 .market-start { display: grid; gap: 8px; }
-.market-place.on { outline: 2px solid Highlight; }
-.market-foot { padding: 16px 16px calc(16px + var(--bottom)); text-align: center; }
-.market-foot a { display: inline-block; min-height: 44px; line-height: 44px; color: inherit; }
+.market-place[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -2px; font-weight: 600; }
+.market-foot { padding: 16px var(--right) calc(16px + var(--bottom)) var(--left); text-align: center; }
+.market-foot a { display: inline-block; min-height: 44px; line-height: 44px; }
+.market-over { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; padding: var(--top) var(--right) var(--bottom) var(--left); background: rgb(0 0 0 / .45); }
+.market-dialog { width: min(100%, 320px); box-sizing: border-box; display: grid; gap: 12px; padding: 20px; border-radius: 14px; background: Canvas; color: CanvasText; }

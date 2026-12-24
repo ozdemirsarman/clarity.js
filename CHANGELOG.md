@@ -8,6 +8,42 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `npm create clarity -- --mobile`: an app that runs, and the first runs on a simulator and an emulator (not published yet)
+- **The mobile template is an app now**, on `@clarity-js/mobile`: a market list that works with no network and no
+  permission from the first opening, a start picked by hand or asked of the device from its button, sharing,
+  notifications asked for from theirs, a dialog the back button closes first, prices looked at again on coming back.
+  JavaScript and TypeScript, with the router and without. Its files are the package's own example, held to each other
+  by a test (`tests/packages/mobile-template.test.js`), and `market.ts` is `market.js` with types.
+- **Two builds, two folders.** The components import `#device`: package.json's `imports` give it `src/web` (the
+  browser's APIs), and `src/native` (Capacitor's plugins) only in `npm run build:mobile`, which writes `mobile-dist/`.
+  `npm run build` carries nothing of Capacitor; `scaffold:check` looks into both. `npm run native`, `ios` and
+  `android` are as before. The old `src/native` with listeners of its own is gone from the template; an app already
+  made keeps working (`packages/clarity-mobile/MIGRATING.md` has the way over).
+- **The status bar, found in our own template.** On an iPhone 17 Pro Max (iOS 26.5, simulator) a long list ran behind the
+  clock: the template put the safe area on `<body>`, where it scrolls away. The inset is on a head that stays (and a
+  strip on every other page), once. Looked at open, scrolled, with the keyboard up and gone, turned and turned back,
+  light and dark. Also gone: iOS zooming the page in at a small field and leaving it so, and a submit button drawn in
+  white on white.
+- **Run with the real plugins** (Capacitor 9.2, the simulator above and an Android 16 emulator), which found what stand-ins could not:
+  - showing a notification opened Android's "Alarms & reminders" settings and never came back (the plugin asks for an
+    exact alarm unless told not to);
+  - with location switched off, `location.current()` waited behind a system dialog until its time was out: it says
+    `services-disabled` at once;
+  - an app started by a link lost it when the screen it was for loaded after the router had been told: a handler that
+    returns `false` leaves a link for the next one that comes;
+  - `doctor` passed JDK 25 where two of the plugins compile with JDK 21 and no other (`JDK_TOOLCHAIN`);
+  - `build` called an unsigned `.aab` signed: a bundle has one name either way, so it is looked into, and `verify`
+    fails one with no signature.
+- `onBack` handlers are told `{ canGoBack }`; `build` prints what went wrong in the tool's own words; notifications no
+  longer start at the same number at every start of the app.
+- **Work offline, by a worker** (`packages/clarity-mobile/example/offline/`): a small worker with a WASM and data,
+  its start timed and limited apart from its work, each failure with its phase. On the emulator, in airplane mode from
+  before the first opening: 5 clean installs of 5 and, on another web view, 2 of 2. The failure once seen in an app (a
+  first offline reading of a photo) did not come back, with its own files either (10 clean installs), so its cause is
+  not known; what the example changes is that the next one will say where it stopped.
+- **Not there yet:** a real phone, a store, an archive signed for devices. The site's page on mobile still describes the
+  template before this one.
+
 ### `clarity mobile doctor | sync | build | verify` (`@clarity-js/mobile/cli`, not published yet)
 - **Four commands for the way from a web build to a package.** `doctor --platform android|ios` looks at the machine
   and the project and changes nothing: the installed Capacitor packages and the Node they ask for, the config, the
@@ -34,9 +70,8 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (six rules tried).
 - **Not there yet:** the commands were run against small projects and packages made for the test, with stand-ins
   for `java`, `gradlew`, `xcodebuild`, `aapt2`, `apksigner`, `plutil` and `codesign`; on the Mac `verify` also read
-  an archive made by the system's `zip`, and `doctor` asked the real Xcode. No real Capacitor app has been synced,
-  built or verified with them, on a simulator, a device or anywhere. An `.aab`'s manifest and signature are not
-  read. `create-clarity --mobile` does not use this package yet.
+  an archive made by the system's `zip`, and `doctor` asked the real Xcode. A real Capacitor app came next (above). An
+  `.aab`'s manifest is not read, nor whose its signature is.
 
 ### `@clarity-js/mobile` 0.1.0: the device behind one provider (not published yet)
 - **A new package.** Where the device is, the share sheet, an https link opened outside the app, a notification the
@@ -55,7 +90,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   once) each give back the function that stops them, with one listener at the platform for each kind of event.
 - **Held by one contract run for each provider** (`tests/packages/mobile.test.js`, 39 tests) over stand-ins for the
   browser's APIs and for Capacitor's plugins as their version 9 definitions and error codes give them; the type
-  declarations compile a usage file under `--strict`. Not yet run on a simulator or a device.
+  declarations compile a usage file under `--strict`. Not yet run on a real phone.
 - **An example** (`packages/clarity-mobile/example/`): a market list that needs no network and no permission. Its
   rules run under the test provider (`tests/packages/mobile-example.test.js`, 12 tests): the list survives an opening
   with no network, 95 and 145 TL are 240 TL to pay and 60 TL saved of 300, a position that comes late does not
@@ -74,6 +109,7 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   check, tests and build run as for the others.
 - **Every template is held to this repository's package**, not the one published on npm: a template whose
   `@ozsarman/clarityjs` is not the local one fails.
+
 ### `clarity export godot`: the lens (`@clarity-js/export`, not published yet)
 - **A scene drawn through a lens is drawn through one in Godot.** `createLens()` adds the scene's light up first,
   lets what is brighter than white glow, and takes the film curve of the sum. Until now each shader took the curve

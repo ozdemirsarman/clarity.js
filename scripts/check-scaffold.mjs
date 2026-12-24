@@ -86,25 +86,32 @@ for (const [name, flags] of selected) {
     if (flags.includes('--mobile')) {
       // what the mobile add-on writes: Capacitor's config for the built site, the app-only module, the scripts
       const cap = JSON.parse(fs.readFileSync(path.join(app, 'capacitor.config.json'), 'utf8'));
-      if (!cap.appId || !cap.appName || cap.webDir !== 'dist') throw new Error(`capacitor.config.json: appId, appName and webDir "dist" expected, got ${JSON.stringify(cap)}`);
-      const native = `src/native.${flags.includes('--ts') ? 'ts' : 'js'}`;
-      if (!fs.existsSync(path.join(app, native))) throw new Error(`${native} was not written`);
-      for (const script of ['native', 'ios', 'android']) if (!pkg.scripts?.[script]) throw new Error(`no "${script}" script`);
+      if (!cap.appId || !cap.appName || cap.webDir !== 'mobile-dist') throw new Error(`capacitor.config.json: appId, appName and webDir "mobile-dist" expected, got ${JSON.stringify(cap)}`);
+      const ext = flags.includes('--ts') ? 'ts' : 'js';
+      for (const file of [`src/native.${ext}`, `src/web.${ext}`, `src/market.${ext}`, 'src/Market.clarity']) if (!fs.existsSync(path.join(app, file))) throw new Error(`${file} was not written`);
+      const mob = pkg.dependencies['@clarity-js/mobile'] ?? '';
+      if (!mob.startsWith('file:') || fs.realpathSync(path.join(app, 'node_modules/@clarity-js/mobile')) !== fs.realpathSync(path.join(ROOT, 'packages/clarity-mobile'))) throw new Error(`@clarity-js/mobile is "${mob}", not this repository's`);
+      for (const script of ['build:mobile', 'native', 'ios', 'android']) if (!pkg.scripts?.[script]) throw new Error(`no "${script}" script`);
       for (const d of ['@capacitor/core', '@capacitor/app', '@capacitor/cli']) if (!fs.existsSync(path.join(app, 'node_modules', d, 'package.json'))) throw new Error(`${d} was not installed`);
       did.push('mobile add-on');
     }
     const scripts = pkg.scripts;
-    for (const script of ['typecheck', 'lint', 'test', 'build']) {
+    for (const script of ['typecheck', 'lint', 'test', 'build', 'build:mobile']) {
       if (!scripts[script]) continue;
       run(app, 'npm', ['run', script]);
       did.push(script);
     }
     // a web build carries nothing of the mobile add-on: what Capacitor is, is only in the templates that asked for it
-    if (!flags.includes('--mobile') && fs.existsSync(path.join(app, 'dist'))) {
+    // and of an app that did, only in the app's own build (its code has the global `Capacitor`; the words of an error
+    // message of @clarity-js/mobile that name the provider `capacitor()` are not it)
+    if (fs.existsSync(path.join(app, 'dist'))) {
       const built = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? built(path.join(d, e.name)) : [path.join(d, e.name)]));
-      const carrying = built(path.join(app, 'dist')).filter((f) => /\.(js|mjs|html|css|json)$/.test(f) && /capacitor/i.test(fs.readFileSync(f, 'utf8')));
-      if (carrying.length || fs.existsSync(path.join(app, 'node_modules/@capacitor'))) throw new Error(`a build without --mobile carries Capacitor: ${carrying.map((f) => path.relative(app, f)).join(', ') || 'node_modules/@capacitor'}`);
-      did.push('no Capacitor in the build');
+      const carrying = (d) => built(path.join(app, d)).filter((f) => /\.(js|mjs|html|css|json)$/.test(f) && /Capacitor|@capacitor/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(app, f));
+      const web = carrying('dist');
+      if (web.length) throw new Error(`the web build carries Capacitor: ${web.join(', ')}`);
+      if (!flags.includes('--mobile') && fs.existsSync(path.join(app, 'node_modules/@capacitor'))) throw new Error('a template without --mobile installs node_modules/@capacitor');
+      if (flags.includes('--mobile') && !carrying('mobile-dist').length) throw new Error("the app's build (mobile-dist/) has no Capacitor in it: #device was not src/native");
+      did.push('no Capacitor in the web build');
     }
     const components = walk(app).filter((f) => f.endsWith('.clarity'));
     for (const file of components) run(app, 'npx', ['clarity', 'check', path.relative(app, file)]);

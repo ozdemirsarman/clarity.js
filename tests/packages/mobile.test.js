@@ -84,7 +84,8 @@ function capacitorWorld(given, leaveOut = []) {
     LocalNotifications: {
       checkPermissions: async () => ({ display: nperm }),
       requestPermissions: async () => { w.nasks = (w.nasks ?? 0) + 1; if (nperm === 'prompt') nperm = k.notifications.onRequest; return { display: nperm } },
-      schedule: async ({ notifications }) => { for (const n of notifications) w.shown.push([n.title, n.body]); return { notifications } },
+      // as on Android 12+: one that asks for an exact alarm (the plugin's default) opens the system's settings and does not come back
+      schedule: async ({ notifications }) => { if (notifications.some((n) => n.isExactNotification !== false)) { w.settings = (w.settings ?? 0) + 1; return new Promise(() => {}) } for (const n of notifications) w.shown.push([n.title, n.body]); return { notifications } },
     },
     App: {
       async addListener(name, fn) { await null; w.n++; (listeners[name] ??= []).push(fn); return { remove: async () => { w.n--; listeners[name].splice(listeners[name].indexOf(fn), 1) } } },
@@ -305,6 +306,17 @@ for (const make of NATIVE) test(`${make({}).name}: Android's back button: an ope
   assert.throws(() => mobile.app.onBack(() => {}, { order: 'first' }), /"dialog", "router" or "app"/)
 })
 
+test('Android\'s back button says whether the page has somewhere to go back to: a page opened by a link has not, and the app is put away', async () => {
+  let heard = null
+  const left = [], App = { addListener: async (name, f) => { heard = f; return { remove() {} } }, minimizeApp() { left.push('minimize') } }
+  const mobile = createMobile({ provider: capacitor({ App }), back: 'minimize' }), went = []
+  mobile.app.onBack(({ canGoBack }) => { went.push(canGoBack); return canGoBack }, { order: 'router' })
+  await settle()
+  heard({ canGoBack: true }); assert.deepEqual([went, left], [[true], []])
+  heard({ canGoBack: false }); assert.deepEqual([went, left], [[true, false], ['minimize']])
+  heard(undefined); assert.deepEqual(went.at(-1), false)
+})
+
 for (const make of NATIVE) test(`${make({}).name}: a link that opens the app: by scheme, exact host and path, once`, async () => {
   let clock = 1000
   const rejected = [], opened = []
@@ -333,6 +345,23 @@ for (const make of NATIVE) test(`${make({}).name}: a link that opens the app: by
   await settle()
   assert.equal(opened.length, 4)                                               // mounted again: the first link is not opened twice
   again()
+})
+
+for (const make of NATIVE) test(`${make({}).name}: started by a link to a screen still loading: a handler that says "not mine" leaves it for the one that comes later, once`, async () => {
+  const w = make({ launchUrl: 'https://example.test/product/12' }), seen = []
+  const mobile = createMobile({ provider: w.provider, links: { hosts: ['example.test'] } })
+  mobile.app.onOpenURL((link) => { seen.push(['router', link.path]); return link.path === '/about' })
+  await settle()
+  assert.deepEqual(seen, [['router', '/product/12']])
+  const gone = mobile.app.onOpenURL((link) => { seen.push(['gone', link.path]) }); gone()      // a screen that came and went before it was told
+  const off = mobile.app.onOpenURL((link) => { seen.push(['screen', link.path]) })             // the screen it was for
+  await settle()
+  assert.deepEqual(seen.slice(1), [['screen', '/product/12']])
+  off(); mobile.app.onOpenURL((link) => { seen.push(['again', link.path]) })
+  await settle()
+  assert.equal(seen.length, 2)                                                                 // taken: not opened a second time
+  w.emit('url', 'https://example.test/about')
+  assert.deepEqual(seen.slice(2), [['router', '/about'], ['again', '/about']])
 })
 
 test('checkLink: the rules by themselves', () => {
@@ -368,5 +397,5 @@ test('the package: imported without a window, every export with its types, nothi
   const packed = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: PKG, encoding: 'utf8' })
   assert.equal(packed.status, 0, packed.stderr)
   const files = JSON.parse(packed.stdout)[0].files.map((f) => f.path).sort()
-  assert.deepEqual(files, ['README.md', 'package.json', 'src/browser.js', 'src/capacitor.js', 'src/cli/build.js', 'src/cli/cli.js', 'src/cli/common.js', 'src/cli/doctor.js', 'src/cli/sync.js', 'src/cli/verify.js', 'src/cli/zip.js', 'src/index.js', 'src/test.js', 'types/browser.d.ts', 'types/capacitor.d.ts', 'types/cli.d.ts', 'types/index.d.ts', 'types/test.d.ts'])
+  assert.deepEqual(files, ['MIGRATING.md', 'README.md', 'package.json', 'src/browser.js', 'src/capacitor.js', 'src/cli/build.js', 'src/cli/cli.js', 'src/cli/common.js', 'src/cli/doctor.js', 'src/cli/sync.js', 'src/cli/verify.js', 'src/cli/zip.js', 'src/index.js', 'src/test.js', 'types/browser.d.ts', 'types/capacitor.d.ts', 'types/cli.d.ts', 'types/index.d.ts', 'types/test.d.ts'])
 })

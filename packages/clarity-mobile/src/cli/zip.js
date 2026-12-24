@@ -3,6 +3,9 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 
+/** Whether an .aab carries a signature (its signature block; whose it is, jarsigner says). Gradle names a bundle the same signed or not. */
+export const bundleSigned = (files) => [...files.keys()].some((k) => /^META-INF\/[^/]+\.(RSA|EC|DSA)$/i.test(k));
+
 /** name → { name, size, bytes() } for every file in the zip. */
 export function readZip(file) {
   const buf = fs.readFileSync(file);

@@ -15,7 +15,7 @@
     "./cli": { "types": "./types/cli.d.ts", "import": "./src/cli/cli.js", "default": "./src/cli/cli.js" },
     "./package.json": "./package.json"
   },
-  "files": ["src/", "types/", "README.md"],
+  "files": ["src/", "types/", "README.md", "MIGRATING.md"],
   "sideEffects": false,
   "keywords": ["clarity", "@ozsarman/clarityjs", "mobile", "ios", "android", "capacitor", "geolocation", "share", "notifications", "deep-links"],
   "author": "Özdemir Şarman",

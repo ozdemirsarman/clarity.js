@@ -25,6 +25,23 @@ export function satisfies(version, range) {
 }
 
 const installed = (dir, name) => readJson(path.join(dir, 'node_modules', name, 'package.json'));
+/** The plugins that compile with one JDK and no other (Kotlin's jvmToolchain(21)): the JDK on the PATH may be newer and still not do. */
+function toolchains(dir, names) {
+  const out = new Map();
+  for (const n of names) {
+    const v = /jvmToolchain\((\d+)\)/.exec(readText(path.join(dir, 'node_modules', n, 'android/build.gradle')) ?? '')?.[1];
+    if (v) out.set(Number(v), [...(out.get(Number(v)) ?? []), n]);
+  }
+  return out;
+}
+/** Whether a JDK of that major version is where Gradle looks for one by itself. */
+function jdkInstalled(n, run, env, java) {
+  if (java === n) return true;
+  const home = env.HOME ?? '', named = new RegExp(`(^|[^\\d])${n}([^\\d]|$)`);
+  for (const d of [path.join(home, '.gradle/jdks'), path.join(home, '.sdkman/candidates/java'), '/usr/lib/jvm']) if (isDir(d) && fs.readdirSync(d).some((f) => named.test(f))) return true;
+  const m = process.platform === 'darwin' ? run('/usr/libexec/java_home', ['-V']) : { stdout: '', stderr: '' };
+  return new RegExp(`^\\s+${n}[.\\s]`, 'm').test(m.stdout + '\n' + m.stderr);
+}
 const major = (v) => Number(String(v ?? '').replace(/^[^\d]*/, '').split('.')[0]);
 
 /**
@@ -69,6 +86,13 @@ export function doctor({ dir = process.cwd(), platform, strict = false, run = ru
     const need = Number(/JavaVersion\.VERSION_(\d+)/.exec(readText(path.join(native, 'app/capacitor.build.gradle')) ?? '')?.[1] ?? 0) || null;
     if (!j.found || java == null) add('JDK', 'fail', 'no JDK answers to `java -version`', { fix: `install a JDK${need ? ' ' + need : ''} (Android Studio brings one) and put it on the PATH or in JAVA_HOME` });
     else add('JDK', !need || java >= need ? 'pass' : 'fail', `JDK ${java}${need ? `; the Android project is written for ${need}` : ''}`, need && java < need ? { fix: `install JDK ${need} or newer` } : {});
+    // a plugin written in Kotlin may ask for one JDK exactly; Gradle then looks for that one and stops if there is none
+    const loosened = /toolchain\.languageVersion/.test((readText(path.join(native, 'build.gradle')) ?? '') + (readText(path.join(native, 'build.gradle.kts')) ?? '')) || /foojay/.test((readText(path.join(native, 'settings.gradle')) ?? '') + (readText(path.join(native, 'settings.gradle.kts')) ?? ''));
+    for (const [n, plugins] of toolchains(dir, Object.keys(asked))) {
+      const there = java != null && jdkInstalled(n, run, env, java);
+      add('JDK_TOOLCHAIN', there || loosened ? 'pass' : 'fail', there ? `JDK ${n}, which ${plugins.join(' and ')} compile${plugins.length > 1 ? '' : 's'} with, is on this machine` : loosened ? `${plugins.join(' and ')} ask for JDK ${n}; the project's own Gradle files say another will do` : `${plugins.join(' and ')} compile${plugins.length > 1 ? '' : 's'} with JDK ${n} and no other (jvmToolchain), and none was found${java ? `: JDK ${java} is not it` : ''}`,
+        { fix: `install JDK ${n} and point JAVA_HOME at it, or set those plugins' java.toolchain.languageVersion in android/build.gradle` });
+    }
     const sdk = env.ANDROID_HOME || env.ANDROID_SDK_ROOT || /^sdk\.dir=(.+)$/m.exec(readText(path.join(native, 'local.properties')) ?? '')?.[1]?.trim() || null;
     add('ANDROID_SDK', sdk && isDir(sdk) ? 'pass' : 'fail', sdk && isDir(sdk) ? `the Android SDK is at ${sdk}` : sdk ? `the Android SDK is said to be at ${sdk}, which is not there` : 'no Android SDK is named (ANDROID_HOME, or sdk.dir in android/local.properties)', { fix: 'install the Android SDK (Android Studio does) and set ANDROID_HOME' });
     const gradle = /gradle-([\d.]+)-/.exec(readText(path.join(native, 'gradle/wrapper/gradle-wrapper.properties')) ?? '')?.[1];

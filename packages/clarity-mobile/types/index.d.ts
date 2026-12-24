@@ -59,7 +59,7 @@ export interface MobileProvider {
   share(data: { title?: string; text?: string; url?: string }): Promise<void>;
   open(url: string): Promise<void>;
   notifications: { check(): Promise<string>; request(): Promise<string>; show(n: { id: number; title: string; body: string }): Promise<void> };
-  listen(event: 'resume' | 'pause' | 'back' | 'url', fn: (payload?: string) => void): Stop | Promise<Stop>;
+  listen(event: 'resume' | 'pause' | 'back' | 'url', fn: (payload?: string | { canGoBack?: boolean }) => void): Stop | Promise<Stop>;
   launchUrl?(): string | null | Promise<string | null>;
   leave?(how: 'exit' | 'minimize'): unknown;
 }
@@ -103,9 +103,10 @@ export interface Mobile {
   app: {
     onResume(fn: () => void): Stop;
     onPause(fn: () => void): Stop;
-    /** Android's back button: 'dialog' handlers first, then 'router', then 'app' (default). Return true when it was taken. */
-    onBack(fn: () => boolean | void, options?: { order?: 'dialog' | 'router' | 'app' }): Stop;
-    onOpenURL(fn: (link: OpenedLink) => void): Stop;
+    /** Android's back button: 'dialog' handlers first, then 'router', then 'app' (default). Return true when it was taken. `canGoBack`: the page has somewhere to go back to. */
+    onBack(fn: (event: { canGoBack: boolean }) => boolean | void, options?: { order?: 'dialog' | 'router' | 'app' }): Stop;
+    /** A link opened the app. Return false when it was not for this handler: a link nobody took waits for the next one that comes. */
+    onOpenURL(fn: (link: OpenedLink) => boolean | void): Stop;
   };
   links: { check(url: string): Result<OpenedLink> };
 }

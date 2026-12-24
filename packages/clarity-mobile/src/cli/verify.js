@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { check, result, runTool, exists, isDir, readJson, sha, walk, readProject, devLeftovers, permissionCheck, plistKeys, NOT_A_STORE } from './common.js';
-import { readZip } from './zip.js';
+import { readZip, bundleSigned } from './zip.js';
 
 /** A package, opened: its kind, its files by path, and where in it the web app and Capacitor's config lie. */
 export function openPackage(file) {
@@ -204,7 +204,8 @@ export function verify(file, { dir = process.cwd(), webDir, manifest, appId, per
     else if (/Authority=(Apple Distribution|iPhone Distribution)/.test(said)) checks.push(check('SIGNATURE', 'pass', 'signed for distribution', { signing: 'distribution' }));
     else if (/Authority=/.test(said)) checks.push(check('SIGNATURE', 'pass', 'signed for development: installs on registered devices, not for a store', { signing: 'development' }));
     else checks.push(check('SIGNATURE', 'skipped', 'codesign did not say who signed it', {}));
-  } else checks.push(check('SIGNATURE', 'skipped', `the signature of ${pkg.kind === 'aab' ? 'an .aab is read by jarsigner or bundletool' : 'an .ipa is read from its unpacked .app with codesign'}, not here`, {}));
+  } else if (pkg.kind === 'aab' && !bundleSigned(pkg.files)) checks.push(unsigned('not signed: there is no signature in this .aab'));
+  else checks.push(check('SIGNATURE', 'skipped', `the signature of ${pkg.kind === 'aab' ? 'an .aab (it has one) is read by jarsigner or bundletool' : 'an .ipa is read from its unpacked .app with codesign'}, not here`, {}));
 
   return result('verify', checks, { strict, platform: pkg.platform, package: { kind: pkg.kind, file: path.basename(file) }, note: NOT_A_STORE });
 }

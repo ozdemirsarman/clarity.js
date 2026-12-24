@@ -53,6 +53,9 @@ export function capacitor(plugins = {}, env = globalThis) {
         try { const s = await Geolocation.requestPermissions({ permissions: precise ? ['location', 'coarseLocation'] : ['coarseLocation'] }); return best(s.location, s.coarseLocation); } catch (e) { throw locationFault(e); }
       },
       async get({ precise, timeoutMs, maximumAgeMs }) {
+        // location switched off for the whole device: looking at the permission says so at once. Asked for a position
+        // instead, Android's plugin puts up a dialog to switch it on, and an answer comes only when that is closed.
+        try { await Geolocation.checkPermissions?.(); } catch (e) { const f = locationFault(e); if (f.code === 'services-disabled') throw f; }
         try {
           const p = await Geolocation.getCurrentPosition({ enableHighAccuracy: !!precise, timeout: timeoutMs, maximumAge: maximumAgeMs });
           return { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy, timestamp: p.timestamp };
@@ -68,11 +71,13 @@ export function capacitor(plugins = {}, env = globalThis) {
     notifications: {
       async check() { try { return (await LocalNotifications.checkPermissions()).display; } catch (e) { throw fault(general(e) ?? 'unavailable'); } },
       async request() { try { return (await LocalNotifications.requestPermissions()).display; } catch (e) { throw fault(general(e) ?? 'unavailable'); } },
-      async show({ id, title, body }) { try { await LocalNotifications.schedule({ notifications: [{ id, title, body }] }); } catch (e) { throw fault(general(e) ?? 'unavailable'); } },
+      // (isExactNotification: false. It is shown now, not at a time; left out, Android 12+ opens the system's "Alarms &
+      // reminders" settings over the app and the call does not come back until the person leaves them)
+      async show({ id, title, body }) { try { await LocalNotifications.schedule({ notifications: [{ id, title, body, isExactNotification: false }] }); } catch (e) { throw fault(general(e) ?? 'unavailable'); } },
     },
     async listen(event, fn) {
       if (!EVENTS[event]) throw fault('unsupported');
-      const handle = await App.addListener(EVENTS[event], (data) => fn(event === 'url' ? data?.url : undefined));
+      const handle = await App.addListener(EVENTS[event], (data) => fn(event === 'url' ? data?.url : event === 'back' ? { canGoBack: !!data?.canGoBack } : undefined));
       return () => { handle?.remove?.(); };
     },
     async launchUrl() { try { return (await App.getLaunchUrl())?.url ?? null; } catch { return null; } },

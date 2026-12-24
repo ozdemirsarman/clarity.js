@@ -1,7 +1,7 @@
 import { PLACES } from './market.js'
 import './market.css'
 
-// The example's one screen. It is handed `market` (createMarket's): it never sees a provider or a plugin.
+// The app's one screen. It is handed `market` (createMarket's): it never sees a provider or a plugin.
 component Market(market) {
   state view = market.view()
   state name = ''
@@ -9,10 +9,10 @@ component Market(market) {
   state normal = ''
   let stop
 
-  function draw() { view = market.view() }
-  function removeItem(id) { market.remove(id); draw() }
-  function pick(id) { market.pickStart(id); draw() }
-  function addItem() { if (market.add(name, price, normal || price)) { name = ''; price = ''; normal = '' } draw() }
+  function addItem(e) {
+    e.preventDefault()
+    if (market.add(name, price, normal || price)) { name = ''; price = ''; normal = '' }
+  }
   function why(code) {
     return code === 'permission-denied' ? 'Location is not allowed for this app. Pick a start below.'
       : code === 'services-disabled' ? 'Location is switched off on this device. Pick a start below.'
@@ -20,42 +20,61 @@ component Market(market) {
       : 'Where you are is not available here. Pick a start below.'
   }
 
-  onMount { stop = market.mount(); market.refreshPrices().then(draw) }
-  onCleanup { stop?.() }
+  onMount {
+    market.watch(() => { view = market.view() })
+    stop = market.mount()
+    market.refreshPrices()
+  }
+  onCleanup { stop?.(); market.watch(() => {}) }
 
   render {
     <div class="market">
       <header class="market-head"><h1>Market list</h1>
-        <button class="market-icon" aria-label="Share the list" on:click={ market.share() }>Share</button>
+        <button aria-label="Share the list" on:click={ market.share() }>Share</button>
       </header>
       <main class="market-body">
-        <section aria-label="Add an item" class="market-add">
-          <label>Item <input type="text" value={ name } on:input={ name = e.target.value } autocomplete="off" /></label>
-          <label>Price (TL) <input type="number" inputmode="decimal" min="0" value={ price } on:input={ price = e.target.value } /></label>
-          <label>Without the offer <input type="number" inputmode="decimal" min="0" value={ normal } on:input={ normal = e.target.value } /></label>
-          <button on:click={ addItem() }>Add</button>
-        </section>
+        <when test={ view.opened }><p class="market-notice" role="status">{ 'Opened from a link: ' + view.opened }</p></when>
+        <form class="market-add" aria-label="Add an item" on:submit={ addItem }>
+          <label>Item <input type="text" value={ name } on:input={ name = e.target.value } autocomplete="off" enterkeyhint="next" /></label>
+          <label>Price (TL) <input type="text" inputmode="decimal" value={ price } on:input={ price = e.target.value.replace(',', '.') } /></label>
+          <label>Without the offer <input type="text" inputmode="decimal" value={ normal } on:input={ normal = e.target.value.replace(',', '.') } /></label>
+          <button type="submit">Add</button>
+        </form>
+        <when test={ view.items.length === 0 }>
+          <p class="market-empty">Nothing on the list yet. It works with no network and asks for no permission.
+            <button on:click={ market.fillExample() }>Fill in an example</button></p>
+        </when>
         <ul class="market-list" aria-label="Your list">
           <list items={ view.items } key="id" as="item">
             <li><span>{ item.name }</span><b>{ item.price + ' TL' }</b>
-              <button class="market-icon" aria-label={ 'Remove ' + item.name } on:click={ removeItem(item.id) }>Remove</button></li>
+              <button aria-label={ 'Remove ' + item.name } on:click={ market.remove(item.id) }>Remove</button></li>
           </list>
         </ul>
         <p class="market-total" aria-live="polite">{ view.spent + ' TL to pay, ' + view.saved + ' TL saved of ' + view.normal + ' TL' }</p>
         <when test={ view.pricesAge !== null }><p class="market-age">{ view.pricesAge === 0 ? 'Prices checked just now' : 'Prices as of ' + view.pricesAge + ' min ago' }</p></when>
         <section aria-label="Where you start" class="market-start">
           <h2>Start from</h2>
-          <button disabled={ view.locating } on:click={ market.useDeviceLocation().then(draw) }>{ view.locating ? 'Asking the device…' : 'Use where I am' }</button>
+          <button disabled={ view.locating } on:click={ market.useDeviceLocation() }>{ view.locating ? 'Asking the device…' : 'Use where I am' }</button>
           <when test={ view.notice }><p class="market-notice" role="status">{ why(view.notice) }</p></when>
           <list items={ PLACES } key="id" as="place">
-            <button class={ view.start && view.start.id === place.id ? 'market-place on' : 'market-place' } on:click={ pick(place.id) }>{ place.name }</button>
+            <button class="market-place" aria-pressed={ view.start?.id === place.id ? 'true' : 'false' } on:click={ market.pickStart(place.id) }>{ place.name }</button>
           </list>
-          <when test={ view.start }><p>{ 'Starting from: ' + (view.start ? view.start.name : '') }</p>
-            <button on:click={ market.openRoute() }>Open the way in maps</button></when>
+          <when test={ view.start }><p role="status">{ 'Starting from: ' + (view.start?.name ?? '') }</p></when>
+          <when test={ view.start }><button on:click={ market.openRoute() }>Open the way in maps</button></when>
         </section>
-        <button on:click={ market.askNotifications().then(draw) }>Tell me when a price falls</button>
+        <button on:click={ market.askNotifications() }>Tell me when a price falls</button>
+        <button on:click={ market.openDialog() }>Clear the list</button>
       </main>
       <footer class="market-foot"><a href="https://clarity-js.com" target="_blank" rel="noopener">Made with clarity.js</a></footer>
+      <when test={ view.dialog }>
+        <div class="market-over">
+          <div class="market-dialog" role="alertdialog" aria-modal="true" aria-label="Clear the list?">
+            <p>Clear the whole list?</p>
+            <button on:click={ market.closeDialog() }>Keep it</button>
+            <button on:click={ market.clear() }>Clear it</button>
+          </div>
+        </div>
+      </when>
     </div>
   }
 }

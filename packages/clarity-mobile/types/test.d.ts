@@ -15,7 +15,7 @@ export interface TestProvider extends MobileProvider {
     state: Required<Omit<TestSetup, 'platform' | 'slow'>> & { platform: string; slow: boolean };
     /** Every call made, in order: ['location.get', { … }], ['share', { … }] … */
     calls: unknown[][];
-    emit(event: 'resume' | 'pause' | 'back' | 'url', payload?: string): void;
+    emit(event: 'resume' | 'pause' | 'back' | 'url', payload?: string | { canGoBack?: boolean }): void;
     /** Let a held location.get() answer. */
     release(position?: { latitude: number; longitude: number; accuracy?: number; timestamp?: number }): void;
     listening(event: string): number;

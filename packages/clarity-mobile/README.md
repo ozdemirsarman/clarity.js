@@ -83,7 +83,8 @@ platform finished subscribing leaves nothing behind.
 - **Links**: only links that pass `links` reach `onOpenURL`: an allowed scheme (https unless you add your own), an
   exact host, a path under one of `paths` (whole segments: `/list` passes `/list/3`, not `/listing`). A link with a
   user name in it, or a path that climbs, is refused. The link the app was started with comes first, once, and the
-  same link said twice within a second and a half is one link.
+  same link said twice within a second and a half is one link. A handler that returns `false` did not take it: a link
+  nobody took waits for the next handler that comes (the screen it is for, still loading when the app was started by it).
 
 ## A provider of your own
 
@@ -93,9 +94,30 @@ one), and optionally `launchUrl()` and `leave(how)`; it throws `fault(code)` for
 `types/index.d.ts` has it as `MobileProvider`, and `tests/packages/mobile.test.js` is the contract every provider
 is held to: run yours through it.
 
+## Work offline, by a worker
+
+`example/offline/` is a worker with a WASM and data of its own (reading a photo, a small model), as an app does it
+from the first opening on with no network. The first piece of work after an install carries the start of the worker,
+the reading of its files and the compiling: `task.js` gives the start a time limit apart from the work's, keeps the
+worker, lets it be started early (`ready()`), and says where it stopped (`phase`: start, read, compile, work) and
+which start it was (`attempt`). Its times hold no input, no answer and nothing of the device. It is an example to
+copy, not part of the package; no reader of pictures is in Clarity.
+
+Measured on an Android 16 emulator, airplane mode on from before the first opening, a 12 MB data file, clean installs:
+
+| | web view 133, five installs | web view 154, two installs |
+| --- | --- | --- |
+| the first piece of work | 5 of 5, start 57 to 78 ms, work 25 to 29 ms | 2 of 2, start 557 and 595 ms, work 98 and 110 ms |
+| the next, by the same worker | 3 to 5 ms | 17 and 31 ms |
+| the app ended and opened again, still offline | 5 of 5, start 51 to 61 ms | 2 of 2, start 476 and 766 ms |
+
+The first web view was a new emulator's; the other emulator's disk was almost full, which may say more of the
+difference than the web view does. No first piece of work failed here.
+
 ## An example
 
-`example/` is a small market list that needs no network and no permission: `market.js` (its rules: the list kept
+`example/` is a small market list that needs no network and no permission (the app `npm create clarity -- --mobile`
+starts with): `market.js` (its rules: the list kept
 on the device, what is saved, a start picked by hand or asked of the device from its button, prices with their age,
 one notification for one fall of a price), `Market.clarity` (its one screen, which knows no platform), `market.css`
 (the status bar and the safe areas, controls a finger can press), and the two files that know the platform:
@@ -104,9 +126,11 @@ places and prices are made up.
 
 ## Status
 
-0.1.0, not published. Held in Node by the contract tests, each provider over a stand-in for its platform (for
-Capacitor: its plugins' version 9 definitions and error codes). **Not yet run on a simulator or a device.**
-Not here yet: notifications a server sends (APNs, FCM), an HTTP client, anything that draws.
+0.1.0, not published. Held in Node by the contract tests, each provider over a stand-in for its platform. The example
+ran with Capacitor 9 and its real plugins in an iOS simulator (iPhone 17 Pro Max, iOS 26.5) and an Android emulator
+(Android 16, API 36). **Not yet run on a real phone.** `NEXT.md` in the repository has what comes after: notifications a server sends
+(APNs, FCM), a test track, a second provider. An HTTP client is left to the app on purpose; `MIGRATING.md` shows where
+one goes, and how an app that calls the plugins itself moves over.
 
 MIT
 
@@ -173,5 +197,6 @@ FAIL WEB_FILE_MISSING: ocr/model.bin.gz was built but is not in the package; ocr
 ```
 
 What this is not: a package that passes has been checked, not accepted by a store. The commands are tested with
-small projects and packages made for the test and with stand-ins for the platform's tools; they have not yet built
-or verified a real Capacitor app's package.
+small projects and packages made for the test and with stand-ins for the platform's tools, and were run on a real
+Capacitor 9 app: `doctor` and `sync` for both platforms, `build` and `verify` of a debug `.apk`, an unsigned release
+`.aab` and a simulator `.app`.

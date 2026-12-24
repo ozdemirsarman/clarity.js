@@ -32,6 +32,7 @@ export function formatResult(r) {
   const lines = [`clarity mobile ${r.command}${r.platform ? ' (' + r.platform + ')' : ''}`];
   for (const c of r.checks) {
     lines.push(`  ${MARK[c.status]} ${c.code}: ${c.why}${c.required ? '' : ' (not required)'}`);
+    if (c.said && c.status !== 'pass') for (const l of c.said.split('\n')) lines.push(`       | ${l}`);       // the tool's own words
     if (c.fix && c.status !== 'pass') lines.push(`       → ${c.fix}`);
   }
   for (const o of r.outputs ?? []) lines.push(`  made: ${o}`);
@@ -59,6 +60,14 @@ export const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch
 export const readText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
 export const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 export const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+/** What a build tool said, without the advice around it: from its "What went wrong" (Gradle) or its error lines (Xcode), else its last lines. */
+export function wentWrong(text, n = 8) {
+  const lines = String(text ?? '').split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
+  const at = lines.findIndex((l) => /^\* What went wrong:/.test(l));
+  if (at >= 0) { const end = lines.findIndex((l, i) => i > at && /^\* /.test(l)); return lines.slice(at + 1, end < 0 ? at + 1 + n : Math.min(end, at + 1 + n)).join('\n'); }
+  const errors = lines.filter((l) => /(^|\s)error:/i.test(l));
+  return (errors.length ? [...new Set(errors)].slice(0, n) : lines.slice(-n)).join('\n');
+}
 export const lastLines = (text, n = 6) => String(text ?? '').trim().split('\n').slice(-n).join('\n');
 
 /** Every file under a folder, by its path from there (with /): its size and a way to its bytes. */
@@ -100,7 +109,7 @@ export function devLeftovers(capacitor) {
 export const ANDROID_SENSITIVE = ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'ACCESS_BACKGROUND_LOCATION', 'CAMERA', 'RECORD_AUDIO', 'READ_CONTACTS', 'WRITE_CONTACTS',
   'READ_CALENDAR', 'WRITE_CALENDAR', 'READ_SMS', 'SEND_SMS', 'RECEIVE_SMS', 'READ_CALL_LOG', 'READ_PHONE_STATE', 'CALL_PHONE', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE',
   'MANAGE_EXTERNAL_STORAGE', 'READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO', 'READ_MEDIA_AUDIO', 'BODY_SENSORS', 'ACTIVITY_RECOGNITION', 'BLUETOOTH_SCAN', 'BLUETOOTH_CONNECT',
-  'NEARBY_WIFI_DEVICES', 'POST_NOTIFICATIONS', 'SYSTEM_ALERT_WINDOW', 'QUERY_ALL_PACKAGES', 'REQUEST_INSTALL_PACKAGES'];
+  'NEARBY_WIFI_DEVICES', 'POST_NOTIFICATIONS', 'SYSTEM_ALERT_WINDOW', 'QUERY_ALL_PACKAGES', 'REQUEST_INSTALL_PACKAGES', 'USE_EXACT_ALARM'];
 const bare = (p) => String(p).replace(/^android\.permission\./, '');
 
 /**

@@ -137,7 +137,7 @@ export function createMobile(options = {}) {
   };
 
   // ── a notification the device shows by itself (not one a server sends) ──
-  let nextId = 1;
+  let nextId = Math.floor(now() / 1000) % 2_000_000_000 + 1;            // not 1 at every start: a notification with an id already on the screen replaces that one
   const shownOnce = new Set();
   const notifications = {
     permission: () => attempt('notifications', async () => state(await provider.notifications.check())),
@@ -159,21 +159,24 @@ export function createMobile(options = {}) {
   const hubs = {};
   const release = (event) => { const h = hubs[event], stop = h.handle; h.handle = null; h.starting = null; try { stop?.(); } catch (e) { report(e); } };
   const call = (fn, ...args) => { try { return fn(...args); } catch (e) { report(e); return undefined; } };
-  let lastLink = null, launchTaken = false;
+  let lastLink = null, launchTaken = false, waiting = null;           // waiting: a link nobody has taken yet
   const link = (href) => {
     const r = checkLink(href, options.links);
     if (!r.ok) { call(options.links?.onReject ?? (() => {}), r.code, String(href)); return; }
     const t = now();
     if (lastLink && lastLink.url === r.value.url && t - lastLink.at < (options.dedupeMs ?? 1500)) return;     // the same link, said twice
     lastLink = { url: r.value.url, at: t };
-    for (const e of [...hubs.url.entries]) call(e.fn, r.value);
+    waiting = null;
+    let taken = false;
+    for (const e of [...hubs.url.entries]) if (call(e.fn, r.value) !== false) taken = true;
+    if (!taken) waiting = r.value;                       // the screen it is for may not be there yet: a page that loads later is given it
   };
   const dispatch = (event, payload) => {
     const entries = [...(hubs[event]?.entries ?? [])];
     if (event === 'url') return link(payload);
     if (event !== 'back') { for (const e of entries) call(e.fn); return; }
     // back: an open dialog first, then the router's history, then the app; within one kind, the newest first
-    for (const e of entries.sort((a, b) => a.rank - b.rank || b.at - a.at)) if (call(e.fn) === true) return;
+    for (const e of entries.sort((a, b) => a.rank - b.rank || b.at - a.at)) if (call(e.fn, { canGoBack: !!payload?.canGoBack }) === true) return;
     if (options.back === 'exit' || options.back === 'minimize') call(() => provider.leave?.(options.back));
   };
   let order = 0;
@@ -206,14 +209,22 @@ export function createMobile(options = {}) {
     /**
      * Android's back button. `order`: 'dialog' (an open dialog closes first), 'router' (then the router goes back),
      * 'app' (then the app's own). A handler that took it returns true; if none did, `back` of createMobile decides.
+     * It is told { canGoBack }: whether the page has been anywhere it could go back from (a router asks this; an app
+     * opened by a link on an inner page has not).
      */
     onBack(fn, o = {}) {
       if (o.order !== undefined && !(o.order in BACK)) throw new TypeError('onBack(fn, { order }): "dialog", "router" or "app"');
       return on('back', 'back', fn, BACK[o.order ?? 'app']);
     },
-    /** A link opened the app, by the rules of `links`: fn({ url, scheme, host, path, params, hash }). The link the app was started with comes first, once. */
+    /**
+     * A link opened the app, by the rules of `links`: fn({ url, scheme, host, path, params, hash }). The link the app
+     * was started with comes first, once. A handler that returns false did not take it ("not mine"): a link nobody
+     * took is kept for the next handler that comes (the screen it is for, still loading when the app was started by it).
+     */
     onOpenURL(fn) {
-      const stop = on('url', 'links', fn);
+      let gone = false;
+      const off = on('url', 'links', fn), stop = () => { gone = true; off(); };
+      if (waiting) Promise.resolve().then(() => { const w = waiting; if (gone || !w) return; waiting = null; if (call(fn, w) === false) waiting ??= w; });
       if (!launchTaken && supports('links') === 'yes') {
         launchTaken = true;
         Promise.resolve().then(() => provider.launchUrl?.()).then((href) => { if (href) link(href); }, () => {});
