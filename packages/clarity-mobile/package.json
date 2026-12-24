@@ -12,6 +12,7 @@
     "./browser": { "types": "./types/browser.d.ts", "import": "./src/browser.js", "default": "./src/browser.js" },
     "./capacitor": { "types": "./types/capacitor.d.ts", "import": "./src/capacitor.js", "default": "./src/capacitor.js" },
     "./test": { "types": "./types/test.d.ts", "import": "./src/test.js", "default": "./src/test.js" },
+    "./cli": { "types": "./types/cli.d.ts", "import": "./src/cli/cli.js", "default": "./src/cli/cli.js" },
     "./package.json": "./package.json"
   },
   "files": ["src/", "types/", "README.md"],

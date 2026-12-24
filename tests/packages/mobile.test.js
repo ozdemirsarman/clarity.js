@@ -358,15 +358,15 @@ test('the package: imported without a window, every export with its types, nothi
     if (typeof target === 'string') continue
     for (const k of ['types', 'import', 'default']) assert.ok(fs.existsSync(path.join(PKG, target[k])), `${name}: ${target[k]}`)
   }
-  assert.deepEqual(Object.keys(pkg.exports), ['.', './browser', './capacitor', './test', './package.json'])
+  assert.deepEqual(Object.keys(pkg.exports), ['.', './browser', './capacitor', './test', './cli', './package.json'])   // ./cli: the `clarity mobile` commands, for Node (mobile-cli.test.js)
   assert.deepEqual([pkg.dependencies, pkg.peerDependencies], [undefined, undefined])          // a web or SSR project gets nothing with it
-  for (const f of fs.readdirSync(path.join(PKG, 'src'))) {
+  for (const f of fs.readdirSync(path.join(PKG, 'src'), { recursive: true }).map(String).filter((f) => f.endsWith('.js'))) {
     const code = fs.readFileSync(path.join(PKG, 'src', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')       // the comments show how an app imports its plugins
     assert.doesNotMatch(code, /(from|import\()\s*['"]@capacitor\//, `${f} imports a Capacitor package`)
-    assert.doesNotMatch(code, /console\.(log|info|debug)/, `${f} logs`)
+    if (!f.startsWith('cli')) assert.doesNotMatch(code, /console\.(log|info|debug)/, `${f} logs`)       // what a page imports says nothing; the command writes its result
   }
   const packed = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: PKG, encoding: 'utf8' })
   assert.equal(packed.status, 0, packed.stderr)
   const files = JSON.parse(packed.stdout)[0].files.map((f) => f.path).sort()
-  assert.deepEqual(files, ['README.md', 'package.json', 'src/browser.js', 'src/capacitor.js', 'src/index.js', 'src/test.js', 'types/browser.d.ts', 'types/capacitor.d.ts', 'types/index.d.ts', 'types/test.d.ts'])
+  assert.deepEqual(files, ['README.md', 'package.json', 'src/browser.js', 'src/capacitor.js', 'src/cli/build.js', 'src/cli/cli.js', 'src/cli/common.js', 'src/cli/doctor.js', 'src/cli/sync.js', 'src/cli/verify.js', 'src/cli/zip.js', 'src/index.js', 'src/test.js', 'types/browser.d.ts', 'types/capacitor.d.ts', 'types/cli.d.ts', 'types/index.d.ts', 'types/test.d.ts'])
 })

@@ -109,3 +109,69 @@ Capacitor: its plugins' version 9 definitions and error codes). **Not yet run on
 Not here yet: notifications a server sends (APNs, FCM), an HTTP client, anything that draws.
 
 MIT
+
+## The `clarity mobile` commands
+
+Four commands for the way from a web build to a package, run from the project (`npx clarity mobile …`). They are
+Node code behind a door of their own, `@clarity-js/mobile/cli`; nothing of them is in what a page imports.
+
+```sh
+clarity mobile doctor --platform android --json      # is this machine and project ready? looks, changes nothing
+clarity mobile sync --platform android               # build the web app, put it into android/
+clarity mobile build android --format apk --mode debug
+clarity mobile build android --format aab --mode release
+clarity mobile build ios --target simulator          # or --target archive
+clarity mobile verify android/app/build/outputs/apk/debug/app-debug.apk --json
+```
+
+- **doctor** reads: the installed `@capacitor/*` packages and the Node they ask for, the Capacitor config (id, name,
+  web folder, a development server left in it), and for Android the JDK, the SDK, the Gradle wrapper, the id and
+  version in `build.gradle`, the permissions and the signing config; for iOS Xcode, the id, version and build number
+  of the Xcode project, the purpose strings, the privacy manifest, the team. Each check has a code that stays
+  (`JDK`, `ANDROID_APP`, `IOS_PURPOSE_STRINGS` …), a status, one line of why and what to do. It installs nothing and
+  makes no certificate or account.
+- **sync** runs the project's own build (`build:mobile` if there is one, else `build`, or `--build-command`), takes
+  the folder that build writes (`dist` is not assumed: `--web-dir`, or `webDir` in `clarity.mobile.json`), writes
+  down what was built (`.clarity-mobile/web-manifest.json`) and runs `npx cap sync <platform>`. A native project is
+  never removed or made again; if there is none it says `npx cap add <platform>` and stops. A config that names a
+  development server stops it unless `--mode development` is said.
+- **build** runs the Gradle wrapper in `android/` or `xcodebuild` in `ios/App` and says where the package is. What it
+  reports keeps compiling, archiving and signing apart (`states`), and `upload` is always `never`: nothing is sent to
+  a store or a test track from here.
+- **verify** opens an `.apk`, `.aab`, `.ipa`, `.app` or `.xcarchive` and looks at what is really in it: `index.html`
+  and what it names, every built file by path and hash (against `--web-dir`, or the list sync wrote), what the
+  scripts load by name (a worker, WASM, data), the files `clarity.mobile.json` requires, a development server left
+  in the packaged config, the app's id and version, its sensitive permissions against the ones the project expects,
+  and who signed it. The id, permissions and signature need the platform's own tools (`aapt2`, `apksigner`, `plutil`,
+  `codesign`); where one is not on the machine its check is `skipped`.
+
+Exit code 0: every required check passed; 1: one failed; 2: the command was not understood. `--json` writes one
+object and nothing else: `{ format: "clarity-mobile", version: 1, command, ok, checks: [{ code, status, required, why,
+fix }], summary }`. `--strict` is for a CI: a required check that had to be skipped counts as failed.
+
+What `clarity mobile` cannot find out, the project says in `clarity.mobile.json`:
+
+```json
+{
+  "webDir": "mobile-dist",
+  "buildCommand": "npm run build:mobile",
+  "prepare": "node scripts/mobile-prepare.mjs",
+  "required": ["ocr/model.bin.gz"],
+  "permissions": { "android": ["ACCESS_COARSE_LOCATION"], "ios": ["NSLocationWhenInUseUsageDescription"] }
+}
+```
+
+`prepare` runs after the files are in the native project, on that copy (`CLARITY_MOBILE_ASSETS`,
+`CLARITY_MOBILE_PLATFORM`), never on the web build: a file one platform's packager would rename can be given the
+name the app asks for there. The fault this was written for: Android's packager unpacked two `.gz` files and dropped
+the ending, the worker still asked for the old names, the build passed and reading a photo could not have worked.
+`verify` says the path it expected, the path it found and what to do:
+
+```
+FAIL WEB_FILE_MISSING: ocr/model.bin.gz was built but is not in the package; ocr/model.bin is (unpacked, and its
+     .gz ending dropped); ocr/worker.js asks for it by name
+```
+
+What this is not: a package that passes has been checked, not accepted by a store. The commands are tested with
+small projects and packages made for the test and with stand-ins for the platform's tools; they have not yet built
+or verified a real Capacitor app's package.

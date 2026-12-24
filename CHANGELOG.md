@@ -8,6 +8,36 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### `clarity mobile doctor | sync | build | verify` (`@clarity-js/mobile/cli`, not published yet)
+- **Four commands for the way from a web build to a package.** `doctor --platform android|ios` looks at the machine
+  and the project and changes nothing: the installed Capacitor packages and the Node they ask for, the config, the
+  JDK, the SDK, Gradle's wrapper, Xcode, the app's id, version and build number in the native project against the
+  config, permissions and purpose strings against the ones the project expects, signing as far as it can be read
+  without reading a key. `sync` runs the project's own build command into the project's own folder (`dist` is not
+  assumed), writes down what was built and runs `cap sync`; a native project is never removed or made again, and a
+  development server's address does not go into a package for people. `build` runs Gradle's wrapper or `xcodebuild`
+  and keeps compiling, archiving and signing apart in what it says; nothing is uploaded from here, ever. `verify`
+  opens an `.apk`, `.aab`, `.ipa`, `.app` or `.xcarchive` and holds what is really in it against what was built.
+- **One result for all four:** `{ format: "clarity-mobile", version: 1, command, ok, checks }`, each check a code
+  that stays, `pass | fail | warn | skipped`, one line of why and what to do. Exit code 0, 1 (a required check
+  failed) or 2 (not understood). `--json` writes that object and nothing else; `--strict` counts a required check
+  that was skipped, because its tool is not on the machine, as failed.
+- **The real packaging fault, as a test.** Android's packager unpacked two `.gz` files of an app and dropped the
+  ending; the worker still asked for the old names; the build passed. A small `model.bin.gz` and `worker.js` are
+  packaged that way: `verify` fails with the path expected (`ocr/model.bin.gz`), the path found (`ocr/model.bin`,
+  "unpacked, and its .gz ending dropped"), who asks for it (`ocr/worker.js`) and what to do; with the path and the
+  content right it passes. Nothing is unpacked for a project by itself: `prepare` in `clarity.mobile.json` is the
+  project's own step, on the platform's copy of the files, never on the web build.
+- **Also caught in tests:** an older copy of a file, a file left out, a script `index.html` names, a file the
+  project requires, another app's id, a sensitive permission nobody expected (Android and iOS), a development
+  server in the packaged config, an unsigned package. Each test was seen to fail with the rule it tests taken out
+  (six rules tried).
+- **Not there yet:** the commands were run against small projects and packages made for the test, with stand-ins
+  for `java`, `gradlew`, `xcodebuild`, `aapt2`, `apksigner`, `plutil` and `codesign`; on the Mac `verify` also read
+  an archive made by the system's `zip`, and `doctor` asked the real Xcode. No real Capacitor app has been synced,
+  built or verified with them, on a simulator, a device or anywhere. An `.aab`'s manifest and signature are not
+  read. `create-clarity --mobile` does not use this package yet.
+
 ### `@clarity-js/mobile` 0.1.0: the device behind one provider (not published yet)
 - **A new package.** Where the device is, the share sheet, an https link opened outside the app, a notification the
   device shows, the app coming back to the front, Android's back button and links that open the app, asked of

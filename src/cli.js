@@ -781,6 +781,21 @@ async function cmdExport(args) {
   process.exit(await main(args));
 }
 
+// ─── mobile ──────────────────────────────────────────────────────────────────
+/** clarity mobile doctor | sync | build | verify — the package @clarity-js/mobile: the project's own, else the one beside this package. */
+async function cmdMobile(args) {
+  const { createRequire } = await import('module');
+  let url = null;
+  try { url = pathToFileURL(createRequire(join(process.cwd(), 'package.json')).resolve('@clarity-js/mobile/cli')).href; }
+  catch {
+    const here = join(dirname(fileURLToPath(import.meta.url)), '../packages/clarity-mobile/src/cli/cli.js');
+    try { statSync(here); url = pathToFileURL(here).href; } catch { /* not here either */ }
+  }
+  if (!url) { err('clarity mobile is not installed here: npm install @clarity-js/mobile'); process.exit(2); }
+  const { main } = await import(url);
+  process.exit(await main(args));
+}
+
 // ─── gpu-check ───────────────────────────────────────────────────────────────
 /**
  * clarity gpu-check <url> [--scene name] [--frame n] [--replay tape.json] [--out dir] [--json] …
@@ -827,6 +842,7 @@ function cmdHelp() {
   log(`  clarity game   kits | new "<pitch>" [--dir d] | play [dir] | validate [dir]  A game from one sentence, played by bots before it is handed over`);
   log(`                 export [dir] --target html|itch|web|pwa|desktop|capacitor|quest  The game packed: one HTML file, an itch.io zip, an installable page, a shell`);
   log(`  clarity export godot <scene folder> [--out dir] [--no-check] [--compare]  A scene as a Godot project, held to its JavaScript (@clarity-js/export)`);
+  log(`  clarity mobile doctor|sync|build|verify …  Is the machine ready, the web app into the native project, the package made and looked into (@clarity-js/mobile)`);
   log(`  clarity agent  ["what to do"] [--model provider:model]  An agent that builds apps, sites and games with Clarity, on your own model (@clarity-js/agent)`);
   log(`  clarity dream  "<idea>"            An idea → dream.md, style.json, assets.yaml (Dream Engine)`);
   log(`  clarity gen    <kind> "<prompt>"   An image, sprite, SVG icon, 3D model, video, voice, sound or music from a connected service`);
@@ -886,6 +902,7 @@ switch (command) {
   case 'mcp':     cmdMcp(restArgs);     break;
   case 'game':    cmdGame(restArgs);    break;
   case 'export':  cmdExport(restArgs);  break;
+  case 'mobile':  cmdMobile(restArgs);  break;
   case 'agent': case 'dream': case 'gen': case 'keys': case 'models': case 'ship': cmdAgentPackage(command, restArgs); break;
   case 'demo':  cmdDemo(); break;
   case 'version':
