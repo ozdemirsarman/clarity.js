@@ -279,7 +279,17 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
         const c = e.callee;
         if (c.type === 'Identifier') {
           const v = resolve(c.name, info);
-          if (!v) return imports.has(c.name) ? !!moduleOf(imports.get(c.name).source) || imports.get(c.name).source === LOOP : !['Number', 'String', 'Boolean', 'parseFloat', 'parseInt', 'isNaN'].includes(c.name);
+          if (!v) {
+            if (!imports.has(c.name)) return !['Number', 'String', 'Boolean', 'parseFloat', 'parseInt', 'isNaN'].includes(c.name);
+            const from = imports.get(c.name).source;
+            if (moduleOf(from) || from === LOOP) return true;
+            // a function of another of the scene's files that was not given (its code is not read here): it may change
+            // what it is handed. What a kept function was itself handed from outside (the scene's api in update(state,
+            // api)) is reached that way, so such a call counts, and the file is then asked for; a call that is handed
+            // only what the making code made on the spot is part of the making
+            return !!ownFile(from) && e.arguments.some((a) => { const r = a.type === 'Identifier' ? a : a.type === 'MemberExpression' ? rootOf(a) : null; if (r?.type !== 'Identifier') return false;
+              const av = resolve(r.name, info); return !!av && av.kind === 'param' && av.fn.top !== av.fn && !(frame && inside(av.fn, frame)); });
+          }
           if (!v.fnNode) { if (v.kind === 'param') return !!(keep && v.fn?.parent === MODULE && keep[v.fn.name]);        // handed in: counted where it was handed over; but what the host handed a component (onLoad, onStatus) reaches the host
 
             return frame && inside(v.fn, frame) ? !fresh(v) : liveVars.has(v) || !fresh(v); }      // one made here and kept in a name: its doing stays with it
@@ -474,7 +484,8 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
 
   function expr(n, outer = 0, asIndex = false) {
     switch (n.type) {
-      case 'Literal': if (typeof n.value === 'number') return num(n.raw, asIndex); if (typeof n.value === 'string') return JSON.stringify(n.value); if (n.value === null) return 'null'; return String(n.value);
+      case 'Literal': if (n.regex) refuse(`/${n.regex.pattern}/: a regular expression is carried only as /…/.test(text)`, n);
+        if (typeof n.value === 'number') return num(n.raw, asIndex); if (typeof n.value === 'string') return JSON.stringify(n.value); if (n.value === null) return 'null'; return String(n.value);
       case 'TemplateLiteral': { const parts = []; n.quasis.forEach((q, i) => { if (q.value.cooked) parts.push(JSON.stringify(q.value.cooked)); if (n.expressions[i]) parts.push(typeOf(n.expressions[i]) === 'string' ? expr(n.expressions[i], 8) : `JS.str_(${expr(n.expressions[i])})`); }); return wrap(parts.join(' + ') || '""', 8, outer); }
       case 'Identifier': return ident(n.name);
       case 'ThisExpression': refuse('`this`', n); break;
@@ -534,10 +545,16 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
         if (n.object.type === 'Identifier' && n.object.name === 'window' && !resolve('window', cur)) refuse(`window.${n.property.name ?? '[…]'}: the page is not here`, n);
         if (!n.computed && n.property.name === 'size' && ['map', 'set'].includes(typeOf(n.object))) return `${expr(n.object, 12)}.size()`;
         const o = expr(n.object, 12);
-        if (n.computed) { const it = typeOf(n.property); if (CLASS && !asTarget && it === 'string' && n.property.type !== 'Literal') return `${o}.get(${expr(n.property)})`; return `${o}[${n.property.type === 'Literal' ? expr(n.property, 0, true) : it === 'int' || it === 'string' ? expr(n.property) : `int(${expr(n.property)})`}]`; }
+        if (n.computed) { const it = typeOf(n.property); if (CLASS && !asTarget && it === 'string' && n.property.type !== 'Literal') return `${o}.get(${expr(n.property)})`;
+          // a table written out with its names ({boreal: […], ember: […]}) asked by a name that came from elsewhere: the name is a word, not a place in a list
+          if (CLASS && !asTarget && it === 'unknown' && n.property.type === 'Identifier' && typeOf(n.object) === 'dict') return `${o}.get(${expr(n.property)})`;
+          return `${o}[${n.property.type === 'Literal' ? expr(n.property, 0, true) : it === 'int' || it === 'string' ? expr(n.property) : `int(${expr(n.property)})`}]`; }
         if (n.property.name === 'length') return typeOf(n.object) === 'string' ? `${o}.length()` : `${o}.size()`;
         // what was handed in may lack the field (JavaScript gives undefined, GDScript would stop): ask for it
         if (CLASS && !asTarget && n.object.type === 'Identifier' && resolve(n.object.name, cur)?.kind === 'param') return `${o}.get(${JSON.stringify(n.property.name)})`;
+        // so may a thing taken out of a list (const design = works.find(…)): it is data, and one item need not have what another has
+        if (CLASS && !asTarget && n.object.type === 'Identifier') { const v = resolve(n.object.name, cur), i = v?.kind === 'var' ? v.init : null;
+          if (i?.type === 'CallExpression' && i.callee.type === 'MemberExpression' && !i.callee.computed && ['find', 'findLast', 'at'].includes(i.callee.property.name)) return `${o}.get(${JSON.stringify(n.property.name)})`; }
         return `${o}.${n.property.name}`;
       }
       case 'CallExpression': return call(n, outer);
@@ -621,8 +638,14 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
         if (c.object.name === 'document' && m === 'querySelector') return `ClarityPage.query(${expr(a[0])})`;
         refuse(`${c.object.name}.${m}(): the page is not here`, n);
       }
+      // /pattern/.test(text): Godot's RegEx reads the same pattern (the plain ones: classes, anchors, counts)
+      if (c.object.type === 'Literal' && c.object.regex && m === 'test' && a.length === 1) {
+        if (/[^i]/.test(c.object.regex.flags)) refuse(`/${c.object.regex.pattern}/${c.object.regex.flags}: of a regular expression's flags only i is carried`, n);
+        return `JS.regex_test(${JSON.stringify(c.object.regex.pattern)}, ${JSON.stringify(c.object.regex.flags)}, ${expr(a[0])})`;
+      }
       // a string's own
       if (m === 'toLowerCase' || m === 'toUpperCase') return `JS.str_(${expr(c.object)}).${m === 'toLowerCase' ? 'to_lower' : 'to_upper'}()`;
+      if ((m === 'startsWith' || m === 'endsWith') && a.length === 1) { const word = (x) => (typeOf(x) === 'string' ? expr(x, 12) : `JS.str_(${expr(x)})`); return `${word(c.object)}.${m === 'startsWith' ? 'begins_with' : 'ends_with'}(${word(a[0])})`; }
       if (m === 'padStart') return `JS.pad_start(${expr(c.object)}, ${expr(a[0])}, ${a[1] ? expr(a[1]) : '" "'})`;
       if (m === 'trim') return `JS.str_(${expr(c.object)}).strip_edges()`;
       // a thing of a carried file (makeSkateSound() of ./sound.js): its methods by their names there (set → set_)
@@ -659,6 +682,7 @@ export function js2gd(source, { name = 'Module', from = '', className = '', keep
         case 'find': return arity() > 1 ? refuse('find with an index', n) : `JS.find(${o}, ${fn()})`;
         case 'reduce': if (arity() > 2) return `JS.reduce(${o}, ${fn()}, ${expr(a[1])})`; return `${o}.reduce(${fn()}, ${a[1] ? expr(a[1]) : 'null'})`;
         case 'push': return `${o}.append(${args().join(', ')})`;
+        case 'splice': return `JS.splice(${o}, ${expr(a[0])}${a.length > 1 ? `, ${expr(a[1])}` : ''}${a.length > 2 ? `, [${a.slice(2).map((x) => expr(x)).join(', ')}]` : ''})`;
         case 'includes': return `${o}.has(${args().join(', ')})`;
         case 'indexOf': return `${o}.find(${args().join(', ')})`;
         case 'slice': return `${o}.slice(${a.map((x) => `int(${expr(x)})`).join(', ')})`;

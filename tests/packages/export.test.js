@@ -10,6 +10,8 @@
 // values, a <list> and a function written in its markup, a component with an effect, rules the page's whole state
 // comes from, a best time kept in localStorage, and making functions whose per-frame code holds on to what the code
 // that builds the meshes worked out: those things are taken from the play, their making is not carried.
+// A third (Rose Meridian, one of eight scenes that share one Viewer): a page that only hands on to a component is read
+// as that component; the rows of its <list> take clicks, it has a slider, a wheel and keys it only asks about.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -19,6 +21,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { exportGodot, parseArgs, main, STEPS } from '../../packages/clarity-export/src/index.js'
 import { padOf, suggestPad } from '../../packages/clarity-export/src/host.js'
+import { readThrough } from '../../packages/clarity-export/src/wrapper.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '../..')
@@ -26,6 +29,7 @@ const PKG = path.join(REPO, 'packages/clarity-export')
 const SKATE = path.join(REPO, 'website/demos-src/scenes/src/skate')
 const CONFIG = path.join(PKG, 'pilot/skate/clarity.export.json')
 const BREAKWATER = path.join(REPO, 'website/demos-src/scenes/src/breakwater')
+const BOREAL = path.join(REPO, 'website/demos-src/scenes/src/boreal')
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clarity-export-')))
 
 test('the arguments: values, flags, the scene', () => {
@@ -44,7 +48,9 @@ test('clarity export: Godot only, for now; --discover says what a scene is and w
   // Vesper Mere: found from its own source, and what the tool still has to learn is said, not guessed around
   assert.equal(await main(['godot', path.join(REPO, 'website/demos-src/scenes/src/vesper'), '--discover', '--out', path.join(dir, 'vesper')], quiet), 1)
   assert.match(said.at(-1), /"Vesper Mere" \(<Scene label> in World\.clarity\); #071825/)
-  assert.match(said.at(-1), /cannot yet: .*<list> is not carried yet/)
+  // (a click on a row of its <list> and a computed value over two lines are carried since stage 5; these are not yet)
+  assert.match(said.at(-1), /cannot yet: World\.clarity: .*forEach with more than the item/)
+  assert.match(said.at(-1), /cannot yet: Experience\.clarity: .*the operator &/)
   const cli = spawnSync(process.execPath, [path.join(REPO, 'src/cli.js'), 'export', 'help'], { encoding: 'utf8' })
   assert.match(cli.stdout, /clarity export godot <scene folder>/)
   fs.rmSync(dir, { recursive: true, force: true })
@@ -218,6 +224,87 @@ test('Breakwater Run: computed values, a list, an effect, a best time kept, and 
   for (const g of [...r.carried, 'page-bindings.json', 'breakwater_game.gd', 'breakwater_pad.gd', 'game.tscn']) {
     assert.equal(fs.readFileSync(path.join(dir, 'work/game', g), 'utf8'), fs.readFileSync(path.join(PKG, 'test/breakwater', g), 'utf8'), `${g} is not what was proven in Godot`)
   }
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('Rose Meridian (boreal): a page that only hands on is read as the component it draws; rows that take clicks, a slider, a wheel, keys it only asks about', { timeout: 240000 }, () => {
+  const dir = tmp()
+  // nothing is said by hand for this scene: there is no file for it at all
+  const r = exportGodot({ scene: BOREAL, out: path.join(dir, 'project'), work: path.join(dir, 'work'), steps: ['code'] })
+  assert.equal(r.error, undefined, r.error)
+  const f = r.found
+  // its name is written nowhere (no <Scene label>, the heading is worked out): the words of the page's <h1> as it first shows
+  assert.deepEqual([f.name.value, f.title.value, f.title.from, f.background.value, f.page], ['boreal', 'Rose Meridian', "the page's <h1> as it first shows (pv/foot/word/h1)", '#12141f', 'RoseMeridian'])
+  assert.deepEqual([f.fromFile, f.byHand], [[], null])
+  assert.deepEqual(r.carried, ['world_auto.gd', 'page_auto.gd', 'works_auto.gd', 'stage_auto.gd', 'sound_auto.gd', 'sky_auto.gd', 'shore_auto.gd', 'graphics_auto.gd'])
+  // Experience.clarity only draws <Viewer design factory poster/>: the page is Viewer's script and markup, given what Experience gives it
+  assert.ok(f.notes.includes('the page only draws <Viewer>: it is carried as ../exhibit/Viewer.clarity, given what the page gives it (design, factory, poster)'), f.notes.join('\n'))
+  const read = fs.readFileSync(path.join(dir, 'work/out/page-read.clarity'), 'utf8')
+  assert.match(read, /^import \{World\} from "\.\.\/exhibit\/World\.clarity"\nimport \{makeSound\} from "\.\.\/exhibit\/sound\.js"/)
+  assert.ok(!read.includes('Viewer') && /\ncomponent Experience\(\)\{\n/.test(read))
+  assert.match(read, / const design=works\.find\(w=>w\.id==='boreal'\)\n const factory=\(createStage\)\n const reduce=matchMedia/)      // design={design} and poster={poster} are the page's own names already
+  assert.deepEqual(f.host.holder, { tag: 'World', part: 'pv/world/World', file: '../exhibit/World.clarity' })
+  // World draws <Primitive object={stage.root}/>: a thing of a name's
+  assert.match(fs.readFileSync(path.join(dir, 'work/out/world.js'), 'utf8'), /return \{mount,cleanup,props,created:attach,scene:stage\.root\}/)
+  // the sky's making paints a picture by code (new Uint8Array): what its update() holds is taken from the play
+  assert.deepEqual(Object.fromEntries(f.code.filter((c) => c.taken).map((c) => [c.file, c.taken])), { 'sky.js': { createAurora: ['root', 'noise', 'weather', 'shell', 'glow', 'pleats'] } })
+  // update(state, api) hands the scene's api to a function of another file (view): that call is kept and the file carried
+  const gd = (g) => fs.readFileSync(path.join(dir, 'work/game', g), 'utf8')
+  assert.match(gd('stage_auto.gd'), /\n\t\tBorealGraphics\.view\(api, s\.get\("aspect"\), /)
+  assert.match(gd('graphics_auto.gd'), /api\.get\("camera"\)\.place\(eye, target\)/)
+  assert.ok(f.code.find((c) => c.file === '../exhibit/graphics.js').keep === 'view(): *' && f.notCarried.includes('../seedpost/craftSolid.js'))
+  // the page's table: a click on a row of the <list> says which row, and how many rows there are is asked of the page
+  const table = JSON.parse(gd('page-bindings.json')), page = fs.readFileSync(path.join(dir, 'work/out/page.js'), 'utf8')
+  assert.deepEqual(table.events.filter((e) => e.rows).map((e) => [e.part, e.event]), [['pv/foot/instrument/tabs/button', 'click']])
+  assert.equal(table.parts['pv/foot/instrument/tabs/button'].count, 'count_0')
+  assert.match(page, /function count_0\(\)\{return \(design\.presets\)\.length\}\n function on_\d+\(e,row_\)\{const i=row_;change\(i\)\}/)
+  assert.deepEqual(table.parts['pv/foot/instrument/slider/input'].input, { type: 'range', min: '0', max: '100', step: '1' })
+  // the keys: those the handler names, then those it only asks about (/^[1-3]$/.test(k), k.startsWith('arrow'))
+  assert.deepEqual(f.ui.tried.keys, ['Escape', 'm', 'i', 'f', 'p', ' ', 'Home', 'ArrowLeft', 'ArrowRight', 'ArrowUp', '1', '2', '3', 'ArrowDown'])
+  assert.deepEqual(f.host.pad.pad, { A: ' ', Start: 'p', stick: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] })
+  assert.match(gd('page_auto.gd'), /JS\.regex_test\("\^\[1-3\]\$", "", k\)/); assert.match(gd('page_auto.gd'), /JS\.str_\(k\)\.begins_with\("arrow"\)/)
+  // data taken out of a list may lack a field (design.toggle), a table with names is asked by name (recipes[id]), a list is emptied (splice)
+  assert.match(gd('page_auto.gd'), /JS\.truthy\(design\.get\("toggle"\)\)/); assert.match(gd('sound_auto.gd'), /BorealSound\.recipes\.get\(id\)/); assert.match(gd('sound_auto.gd'), /for v in JS\.splice\(beds, 0\.0\):/)
+  assert.deepEqual(f.ui.states.map((s) => s.name), ['audible', 'paused', 'tr', 'cinema'])
+  assert.deepEqual(f.ui.live, { component: 'World', part: 'pv/world/World', prop: 'onMode', index: 0 })
+  // the play: every row clicked, the slider set, the wheel turned and two fingers on the layer that hears it
+  const trace = JSON.parse(gd('play-trace.json')), steps = trace.steps.map((s) => s.s)
+  assert.deepEqual(trace.surface.map((s) => [s[0], s[2]]), ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel'].map((t) => [t, 'pv/touch']))
+  assert.deepEqual([...new Set(steps.filter((s) => s[0] === 'click' && s[1] === 'pv/foot/instrument/tabs/button').map((s) => s[2]))].sort(), [0, 1, 2])
+  const set = steps.filter((s) => s[0] === 'press' && s[2] === 'input')
+  assert.ok(set.length >= 3 && set.every((s) => s[1] === 'pv/foot/instrument/slider/input' && /^\d+$/.test(s[3].value) && Number(s[3].value) <= 100), JSON.stringify(set.slice(0, 4)))
+  assert.ok(steps.some((s) => s[0] === 'screen' && s[1] === 'wheel' && Math.abs(s[4].deltaY) === 100) && steps.some((s) => s[0] === 'screen' && s[4]?.pointerId === 2))
+  assert.deepEqual([...new Set(steps.filter((s) => s[0] === 'key').map((s) => s[2]))].sort(), [...f.ui.tried.keys].sort())
+  const notes = JSON.parse(fs.readFileSync(path.join(dir, 'work/out/play-found.json'), 'utf8'))
+  assert.deepEqual(notes.notClicked, [])
+  assert.deepEqual([...f.play.clips].sort(), ['air.wav', 'cue0.wav', 'cue1.wav', 'cue2.wav', 'resonance.wav'])
+  // the camera is asked for its angle when the scene starts and again when the page is made again (a new camera)
+  const again = trace.steps.findIndex((s) => s.s[0] === 'again')
+  assert.ok(trace.steps[0].c?.[0][0] === 'perspective' || trace.steps.slice(0, 3).some((s) => s.c?.some((c) => c[0] === 'perspective')))
+  assert.ok(again > 0 && trace.steps[again].c?.some((c) => c[0] === 'perspective'), 'the page made again did not ask its new camera for its angle')
+  // every file made is the one proven in Godot (test/boreal/): the play test there came to 0 differ
+  for (const g of [...r.carried, 'page-bindings.json', 'boreal_game.gd', 'boreal_pad.gd', 'game.tscn']) {
+    assert.equal(gd(g), fs.readFileSync(path.join(PKG, 'test/boreal', g), 'utf8'), `${g} is not what was proven in Godot`)
+  }
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('a page that only hands on: read through, or said why not; a page with markup of its own is left as it is', () => {
+  const dir = tmp(), w = (name, text) => { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text); return path.join(dir, name) }
+  w('shared/Frame.clarity', `import {Node} from '@clarity-js/gl'\nimport {tone} from './tone.js'\nimport './frame.css'\ncomponent Frame(title,make,loud){\n state on=false\n const stage=make()\n onMount{tone(title)}\n render{<main class="fr"><h1>{title}</h1></main>}\n}\n`)
+  // what it hands on becomes names of the page's; the component's imports are found from where the page is; one both import is written once
+  const page = w('scene/Experience.clarity', `import {Frame} from '../shared/Frame.clarity'\nimport {Node} from '@clarity-js/gl'\nimport {build} from './build.js'\ncomponent Experience(){\n const title='A'+'B'\n render{<Frame title={title} make={build} loud/>}\n}\n`)
+  const r = readThrough(page, { repo: REPO })
+  assert.deepEqual(r.through, [{ tag: 'Frame', file: path.join(dir, 'shared/Frame.clarity'), given: ['title', 'make', 'loud'] }])
+  assert.equal(r.text, `import {tone} from "../shared/tone.js"\nimport "../shared/frame.css"\nimport {Node} from '@clarity-js/gl'\nimport {build} from './build.js'\ncomponent Experience(){\n\n const title='A'+'B'\n const make=(build)\n const loud=true\n state on=false\n const stage=make()\n onMount{tone(title)}\n render{<main class="fr"><h1>{title}</h1></main>}\n\n}\n`)
+  // a page with markup of its own, and one that draws a component that is not the scene's own
+  assert.equal(readThrough(w('own/Experience.clarity', `import {Frame} from '../shared/Frame.clarity'\ncomponent Experience(){\n render{<div><Frame title="x"/></div>}\n}\n`), { repo: REPO }), null)
+  assert.equal(readThrough(w('gl/Experience.clarity', `import {Scene} from '@clarity-js/gl'\ncomponent Experience(){\n render{<Scene label="x"/>}\n}\n`), { repo: REPO }), null)
+  // what cannot be read through is said, not guessed around
+  const why = (text) => readThrough(w('no/Experience.clarity', text), { repo: REPO }).why
+  assert.match(why(`import {Frame} from '../shared/Frame.clarity'\ncomponent Experience(){\n state n=0\n render{<Frame title={n}/>}\n}\n`), /has state, effects or onMount of its own/)
+  assert.match(why(`import {Frame} from '../shared/Frame.clarity'\ncomponent Experience(){\n const stage=1\n render{<Frame title="x"/>}\n}\n`), /both call something stage/)
+  assert.match(why(`import {Frame} from '../shared/Frame.clarity'\ncomponent Experience(){\n render{<Frame title="x" colour="red"/>}\n}\n`), /hands it colour, which Frame does not take/)
   fs.rmSync(dir, { recursive: true, force: true })
 })
 

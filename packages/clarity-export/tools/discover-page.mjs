@@ -16,14 +16,15 @@
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { pathToFileURL } from 'node:url';
 const CLARITY = process.env.CLARITY_REPO || '/home/claude/clarity-dev';
 const acorn = (await import('node:module')).createRequire(CLARITY + '/')('acorn');
-const [source, pageFile, tableFile, out = 'out/page-found.json'] = process.argv.slice(2);
+// [text]: the page's text where it is not the file's own (a page read through to the component it hands on to)
+const [source, pageFile, tableFile, out = 'out/page-found.json', pageText = source] = process.argv.slice(2);
 const table = JSON.parse(fs.readFileSync(tableFile, 'utf8'));
 const sel = (p) => `[data-part="${p}"]`;
 
 // ── the markup: what each part holds ──
 const { Parser } = await import(pathToFileURL(CLARITY + '/src/parser.js').href);
 const { nameParts, TRANSPARENT_TAGS } = await import(pathToFileURL(CLARITY + '/src/part-names.js').href);
-const ast = new Parser(null, fs.readFileSync(source, 'utf8'), {}).parse();
+const ast = new Parser(null, fs.readFileSync(pageText, 'utf8'), {}).parse();
 const render = ast.components.find((c) => c.name === table.component).body.find((n) => n.type === 'RenderBlock');
 nameParts(render.root);
 const parts = {};
@@ -31,10 +32,10 @@ const isComponent = (tag) => /^[A-Z]/.test(tag) || tag.includes('.');
 const walk = (node, parent) => {
   if (!node || node.type !== 'JSXElement') return;
   if (TRANSPARENT_TAGS.has(node.tag)) { for (const c of node.children ?? []) walk(c, parent); return; }
-  const p = { tag: node.tag, parent, kids: 0, words: false, component: isComponent(node.tag), events: (node.attrs ?? []).filter((a) => a.type === 'EventAttr').map((a) => a.event) };
+  const p = { tag: node.tag, parent, kids: 0, words: false, written: 0, component: isComponent(node.tag), events: (node.attrs ?? []).filter((a) => a.type === 'EventAttr').map((a) => a.event) };
   parts[node.part] = p;
   if (parent) parts[parent].kids++;
-  for (const c of node.children ?? []) { if (c.type === 'JSXText') { if (c.value.trim()) p.words = true; } else if (c.type === 'JSXExpr') p.words = true; else walk(c, node.part); }
+  for (const c of node.children ?? []) { if (c.type === 'JSXText') { if (c.value.trim()) { p.words = true; p.written++; } } else if (c.type === 'JSXExpr') p.words = true; else walk(c, node.part); }
 };
 walk(render.root, null);
 const order = Object.keys(parts);
@@ -62,6 +63,19 @@ const handlers = new Set(), keys = [];
 const visit = (n, f) => { if (!n || typeof n.type !== 'string') return; f(n); for (const k of Object.keys(n)) { const v = n[k]; if (Array.isArray(v)) v.forEach((c) => visit(c, f)); else if (v && typeof v.type === 'string') visit(v, f); } };
 visit(prog, (n) => { if (n.type === 'CallExpression' && n.callee.property?.name === 'addEventListener' && /^key(down|up|press)$/.test(n.arguments[0]?.value ?? '') && n.arguments[1]?.type === 'Identifier') handlers.add(n.arguments[1].name); });
 const DOM = { escape: 'Escape', esc: 'Escape', enter: 'Enter', tab: 'Tab', backspace: 'Backspace', delete: 'Delete', arrowup: 'ArrowUp', arrowdown: 'ArrowDown', arrowleft: 'ArrowLeft', arrowright: 'ArrowRight', space: ' ', spacebar: ' ', home: 'Home', end: 'End', pageup: 'PageUp', pagedown: 'PageDown' };
+// a key it does not name but asks about: /^[1-3]$/.test(k), k.startsWith('arrow'), ['a','d'].includes(k). The keys a
+// keyboard has are tried on what it asks (as they are, and in small letters, as a handler often makes them first)
+const KEYBOARD = [...'0123456789abcdefghijklmnopqrstuvwxyz', ' ', 'Escape', 'Enter', 'Tab', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
+const asked = (m) => {
+  if (m.type !== 'CallExpression' || m.callee.type !== 'MemberExpression' || m.callee.computed) return [];
+  const how = m.callee.property.name, on = m.callee.object, arg = m.arguments[0];
+  if (how === 'includes' && on.type === 'ArrayExpression' && on.elements.every((x) => x?.type === 'Literal' && typeof x.value === 'string')) return on.elements.map((x) => DOM[x.value.toLowerCase()] ?? (x.value.length === 1 ? x.value : null)).filter(Boolean);
+  let fits = null;
+  if (how === 'test' && on.type === 'Literal' && on.regex) { let re; try { re = new RegExp(on.regex.pattern, on.regex.flags.replace(/[gy]/g, '')); } catch { return []; } fits = (k) => re.test(k) || re.test(k.toLowerCase()); }
+  else if ((how === 'startsWith' || how === 'endsWith') && arg?.type === 'Literal' && typeof arg.value === 'string' && arg.value) fits = (k) => k[how](arg.value) || k.toLowerCase()[how](arg.value);
+  const which = fits ? KEYBOARD.filter(fits) : [];
+  return which.length <= 12 ? which : [];          // one that nearly every key fits is not asking which key it was
+};
 visit(prog, (n) => {
   if (n.type !== 'FunctionDeclaration' || !handlers.has(n.id?.name)) return;
   visit(n.body, (m) => {
@@ -72,6 +86,9 @@ visit(prog, (n) => {
     }
   });
 });
+
+// (the keys it names come first, in the order it names them; then those it only asks about)
+visit(prog, (n) => { if (n.type === 'FunctionDeclaration' && handlers.has(n.id?.name)) visit(n.body, (m) => { for (const k of asked(m)) if (!keys.includes(k)) keys.push(k); }); });
 
 // ── what a browser gives the script, fresh for every try ──
 let listeners = {}, dialogs = {}, nodes = {}, lang = 'en', cur = null;
@@ -98,6 +115,10 @@ globalThis.location = { search: '', pathname: '/', hash: '', href: 'http://local
 globalThis.matchMedia = (q) => ({ media: q, matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
 globalThis.setTimeout = () => ({}); globalThis.clearTimeout = () => {}; globalThis.setInterval = () => ({}); globalThis.clearInterval = () => {};
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
+// a function the page hands its component is called here to see what it does; one that makes the scene (factory)
+// asks for its pictures: they come at once and blank, as when the scene is played (trace-play.mjs)
+globalThis.fetch = async () => ({ ok: true, blob: async () => ({}) });
+globalThis.createImageBitmap = async () => ({ width: 4, height: 4, close() {} });
 globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 const store = new Map(); globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
 
@@ -140,7 +161,8 @@ const fire = (t) => {
   for (const type of ['keydown', 'keyup']) { const e = eventOf(type, null, { key: t.key }); for (const where of ['window', 'document']) for (const f of [...(listeners[where + ':' + type] ?? [])]) { try { f(e); } catch {} } }
 };
 const how = (t) => (t.click ? `click ${sel(t.click)}` : `key ${t.key === ' ' ? 'Space' : t.key}`);
-const clicks = [...new Set(table.events.filter((e) => e.event === 'click').map((e) => e.part))];
+// a click on a row of a <list> picks one of several: it is not tried as a switch (the play clicks every row)
+const clicks = [...new Set(table.events.filter((e) => e.event === 'click' && !e.rows).map((e) => e.part))];
 const tries = [...clicks.map((p) => ({ click: p })), ...keys.map((k) => ({ key: k }))];
 const leaves = (a, b, at = '') => {
   if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a)) return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => leaves(a[k], b[k], at ? at + '.' + k : k));
@@ -189,7 +211,12 @@ later.sort((a, b) => order.indexOf(a.part) - order.indexOf(b.part));
 const pause = states.find((s) => s.scene) ?? null;
 const pauseKey = pause && [pause.go, ...(pause.also ?? [])].find((g) => g.startsWith('key '))?.slice(4);
 
-const found = { root, live, skip: skip.map((s) => ({ ...s, sel: sel(s.part) })), later: later.map((l) => ({ ...l, sel: sel(l.part) })),
+// the page's heading where it is worked out (<h1>{design.title}</h1>): its words as the page first shows them
+let heading = null;
+{ const h1 = order.find((p) => parts[p].tag === 'h1' && !parts[p].kids && !parts[p].written), said = h1 ? table.bindings.filter((b) => b.part === h1 && b.kind === 'text') : [];
+  if (said.length === 1 && !said[0].rows) { fresh(); const v = value(said[0].fn); if (typeof v === 'string' && v.trim() && v !== '!') heading = { part: h1, words: v.trim() }; } }
+
+const found = { root, heading, live, skip: skip.map((s) => ({ ...s, sel: sel(s.part) })), later: later.map((l) => ({ ...l, sel: sel(l.part) })),
   states, pause: pause ? { state: pause.name, sel: pause.go.startsWith('click ') ? pause.go.slice(6) : null, key: pauseKey ?? null } : null,
   tried: { clicks: clicks.length, keys } };
 fs.writeFileSync(out, JSON.stringify(found, null, 1));

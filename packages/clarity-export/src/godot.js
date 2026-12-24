@@ -37,6 +37,10 @@
  * it holds taken from there (game/made.json in the project, which clarity.gd reads). A thing held that another making
  * function made (the car inside the vehicles) takes that function's file along, the same way.
  *
+ * A page that only hands on to one component (eight scenes of the site share one Viewer that way) is read as that
+ * component, given what the page gives it (wrapper.js): the tools that read the page are given that text. A scene
+ * that writes its name nowhere takes its title from the page's <h1> as it first shows.
+ *
  * What a file (--config) still says for a scene: the gamepad's buttons the source cannot say, the app's id, and tests
  * of its own to run after the play test. A value of the scene written there wins over the one found, and the report
  * says so: a scene that needs that is a thing the tool has to learn.
@@ -128,9 +132,10 @@ export function exportGodot(o = {}) {
   const fromFile = [];
   const pick = (key, said, value) => { if (said !== undefined) { fromFile.push(key); return said; } return value; };
   const name = pick('name', cfg.name, found.name);
-  const title = o.name ?? pick('title', cfg.title, found.title);
+  let title = o.name ?? pick('title', cfg.title, found.title);
+  let titleFrom = o.name ? '--name' : fromFile.includes('title') ? null : found.from.title;       // null: the file's
   const background = pick('background', cfg.background, found.background);
-  const page = pascal(title);
+  let page = pascal(title);
   const view = cfg.view ?? '1280x800';
   const out = path.resolve(o.out ?? path.join(process.cwd(), 'export/godot', slug(title)));
   const work = path.resolve(o.work ?? path.join(path.dirname(out), '.' + path.basename(out) + '-work'));
@@ -163,7 +168,10 @@ export function exportGodot(o = {}) {
   // what stands in for the browser's audio and Clarity's frame loop when a scene's files run in Node
   const standIns = () => ({ '@clarity-js/audio': pathToFileURL(T('play-audio.mjs')).href, '@ozsarman/clarityjs/game-loop': pathToFileURL(T('play-loop.mjs')).href });
   const components = [...found.files.values()].filter((n) => n.kind === 'component');
-  const lift = (n, js, table) => must('component-of ' + n.rel, node, [T('component-of.mjs'), n.file, js, ...(table ? ['--page', table] : [])]);
+  // a page read through to the component it hands on to (wrapper.js): its text as read, for the tools that read the page
+  const pageText = found.top.text ? path.join(work, 'out/page-read.clarity') : null;
+  if (pageText) fs.writeFileSync(pageText, found.top.text);
+  const lift = (n, js, table) => must('component-of ' + n.rel, node, [T('component-of.mjs'), n.file, js, ...(table ? ['--page', table] : []), ...(n === found.top && pageText ? ['--source', pageText] : [])]);
   const liftedOf = (n) => 'out/' + n.out.replace(/_auto\.gd$/, '.js');
 
   // ── the code: the components and the page, then file by file what their kept code reaches ──
@@ -314,9 +322,12 @@ export function exportGodot(o = {}) {
     // ── the page, tried in Node ──
     soft('the page (tried in Node)', () => {
       lift(found.top, 'out/page.js', 'game/page-bindings.json');
-      must('discover-page', node, ['--import', hooks, T('discover-page.mjs'), found.top.file, 'out/page.js', 'game/page-bindings.json', 'out/page-found.json'], { CLARITY_PLAY: JSON.stringify({ stand: standIns() }) });
+      must('discover-page', node, ['--import', hooks, T('discover-page.mjs'), found.top.file, 'out/page.js', 'game/page-bindings.json', 'out/page-found.json', ...(pageText ? [pageText] : [])], { CLARITY_PLAY: JSON.stringify({ stand: standIns() }) });
       pageFound = read('out/page-found.json');
     });
+    // a scene that writes its name nowhere (no heading written out, no <Scene label>): the words of the page's
+    // heading as the page first shows them (<h1>{design.title}</h1>). The project's folder keeps the name it was given
+    if (titleFrom === found.from.title && !found.titled && pageFound?.heading) { title = pageFound.heading.words; page = pascal(title); titleFrom = `the page's <h1> as it first shows (${pageFound.heading.part})`; }
     if (pageFound) ui = {
       root: pick('ui.root', cfg.ui?.root, sel(pageFound.root)),
       skip: pick('ui.skip', cfg.ui?.skip, pageFound.skip.map((s) => s.sel).join(',')),
@@ -430,7 +441,7 @@ export function exportGodot(o = {}) {
   const notCarried = [...found.files.values()].filter((n) => n.kind === 'module' && !done.has(n.file)).map((n) => n.rel);
   result.found = {
     name: { value: name, from: fromFile.includes('name') ? cfgName : found.from.name },
-    title: { value: title, from: o.name ? '--name' : fromFile.includes('title') ? cfgName : found.from.title },
+    title: { value: title, from: titleFrom ?? cfgName },
     background: { value: background, from: fromFile.includes('background') ? cfgName : found.from.background },
     page, code, notCarried: code.length ? notCarried : null,
     ui: pageFound && { root: pageFound.root, live: pageFound.live, skip: pageFound.skip, later: pageFound.later, states: pageFound.states, pause: pageFound.pause, tried: pageFound.tried, given: ui },

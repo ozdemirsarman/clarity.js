@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { readThrough } from './wrapper.js';
 
 export const pascal = (s) => String(s).replace(/(?:^|[^A-Za-z0-9]+)([A-Za-z0-9])/g, (_, c) => c.toUpperCase());
 const own = (s) => s.startsWith('./') || s.startsWith('../');
@@ -42,10 +43,15 @@ export function tagAttributes(text, tag) {
  */
 export function discoverScene(sceneDir, { repo, page = 'Experience.clarity' } = {}) {
   const acorn = createRequire(repo + '/')('acorn');
-  const read = (f) => fs.readFileSync(f, 'utf8');
   const from = {}, notes = [];
   const entry = path.join(sceneDir, page);
   if (!exists(entry)) throw new Error(`${sceneDir} has no ${page}: say the scene's folder`);
+  // a page that only hands on to one component is read as that component, given what the page gives it (wrapper.js)
+  const seen = readThrough(entry, { repo });
+  const read = (f) => (f === entry && seen?.text ? seen.text : fs.readFileSync(f, 'utf8'));
+  const relOf = (f) => path.relative(sceneDir, f).split(path.sep).join('/');
+  if (seen?.why) notes.push(`${seen.why}: it is read as it stands`);
+  for (const t of seen?.through ?? []) notes.push(`the page only draws <${t.tag}>: it is carried as ${relOf(t.file)}, given what the page gives it${t.given.length ? ` (${t.given.join(', ')})` : ''}`);
 
   // ── what reaches what ──
   const importsOf = (file) => {
@@ -73,6 +79,7 @@ export function discoverScene(sceneDir, { repo, page = 'Experience.clarity' } = 
     return node;
   };
   const top = visit(entry, 'page');
+  if (seen?.text) { top.text = seen.text; top.through = seen.through.map((t) => ({ tag: t.tag, rel: relOf(t.file) })); }
 
   // ── names: the scene's folder, then each file's own ──
   const name = path.basename(sceneDir);
@@ -142,7 +149,7 @@ export function discoverScene(sceneDir, { repo, page = 'Experience.clarity' } = 
     else notes.push(`${s.rel} makes sound, but nothing calls it: its clips are not written`);
   }
 
-  return { scene: sceneDir, name, prefix, title: title ?? prefix, background: background ?? '#000000', page: pascal(title ?? name),
+  return { scene: sceneDir, name, prefix, title: title ?? prefix, titled: title != null, background: background ?? '#000000', page: pascal(title ?? name),
     top, files, sound, lens, from, notes };
 }
 

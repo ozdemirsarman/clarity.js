@@ -708,11 +708,15 @@ after it, from the same in-between files.
   done: the game's host, its gamepad and game.tscn are made from templates (the gamepad suggested by the page's own
   keys, the buttons the source cannot say in the scene's file). Stage 4 done: one trace for any scene instead of the timelines written for one: the scene
   is played in Node from a seed by what its own page listens for, Godot plays the same steps on the game itself, and
-  the report names the carried functions the play never entered; the sound's clips are made on the way. Stage 5,
-  half done: Breakwater Run, a scene written another way (its loop in the page, a best time kept, a lens, making
+  the report names the carried functions the play never entered; the sound's clips are made on the way. Stage 5
+  done: Breakwater Run, a scene written another way (its loop in the page, a best time kept, a lens, making
   functions whose per-frame code holds on to what the code that builds the meshes worked out), is carried with no
-  GDScript by hand; what those functions hold is taken from the play, their making is not carried. Its lens's glow
-  and the looks a worked-out class gives a part are not carried yet. Next: Boreal. What the pilot already shows it must
+  GDScript by hand; what those functions hold is taken from the play, their making is not carried. Then Rose
+  Meridian (`boreal`), one of eight scenes that share one Viewer, with nothing said by hand at all: a page that only
+  hands on is read as the component it draws; the rows of a list take clicks, a slider is set, keys a handler only
+  asks about are played. Breakwater Run's lens's glow and the looks a worked-out class gives a part are not carried
+  yet, and Rose Meridian's picture in Godot has not been looked at. Next, stage 6: the known gaps, counted over the
+  site's scenes. What the pilot already shows it must
   handle: a background drawn "first, without depth" has no like in Godot and is kept behind by its depth;
   colours are written for the screen in one renderer and as linear light in the others; more than four
   attributes beside the position do not fit a Godot mesh.

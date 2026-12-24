@@ -2,6 +2,14 @@ class_name JS
 extends RefCounted
 ## The few habits of JavaScript that code carried over by js2gd leans on.
 
+## /pattern/flags.test(text): does the pattern match somewhere in the text (i: whatever the case)?
+static var _regexes := {}
+static func regex_test(pattern: String, flags: String, text: Variant) -> bool:
+	var key := flags + "/" + pattern
+	if not _regexes.has(key):
+		_regexes[key] = RegEx.create_from_string(("(?i)" if "i" in flags else "") + pattern)
+	return _regexes[key].search(str_(text)) != null
+
 ## JavaScript's "is it truthy?": false for false, 0, NaN, "", null.
 static func truthy(x: Variant) -> bool:
 	match typeof(x):
@@ -309,6 +317,20 @@ static func _store_write() -> void:
 ## Forget what was read (the file stays): the next reading is from the file again, as when the game starts.
 static func store_forget() -> void:
 	_store = null
+
+## list.splice(start[, count[, items]]): `count` items taken out of the list from `start` (to its end, if not said),
+## `items` put in their place; what was taken out is handed back
+static func splice(list: Array, start: Variant, count: Variant = null, items: Array = []) -> Array:
+	var n := list.size()
+	var at := int(start)
+	at = maxi(0, n + at) if at < 0 else mini(at, n)
+	var many := n - at if count == null else clampi(int(count), 0, n - at)
+	var out := list.slice(at, at + many)
+	for i in many:
+		list.remove_at(at)
+	for i in items.size():
+		list.insert(at + i, items[i])
+	return out
 
 ## list[i] where there may be nothing there: past the end (or of nothing) gives nothing, as JavaScript's does
 static func at(list: Variant, index: Variant) -> Variant:

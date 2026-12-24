@@ -53,11 +53,17 @@ let hidden = false, lang = 'en', exp = null;
 let [W, H] = plan.view;
 const dialogs = {}, nodes = {};
 const tagOf = (part) => table.parts[part]?.tag ?? '';
+const layer = new Set();        // the parts with no node that take what the screen is given: each is as large as the window
 const eventOf = (type, part, fields = {}) => {
   // an event with no part of its own (a key the window hears) has the page's body as its target, as in a browser
   const target = { part: part || '', tag: part ? tagOf(part) : 'body', closest(sel) { return sel.split(',').some((s) => s.trim() === this.tag) ? this : null; }, setPointerCapture() {}, releasePointerCapture() {} };
-  return Object.assign({ type, key: '', repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, clientX: 0, clientY: 0, button: 0, pointerId: 1, isPrimary: true, detail: 1, matches: false,
-    target, currentTarget: target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} }, fields);
+  // a layer over the scene is asked how large it is (a drag as a share of its width, where on it a tap fell)
+  if (layer.has(part)) Object.assign(target, { get clientWidth() { return W; }, get clientHeight() { return H; }, getBoundingClientRect: () => ({ left: 0, top: 0, x: 0, y: 0, width: W, height: H, right: W, bottom: H }) });
+  // what an <input> holds now (its value) is its own, not the event's; which row of a <list> it was is told beside the event
+  const { value, row, ...own } = fields;
+  if (value !== undefined) target.value = value;
+  return Object.assign({ type, key: '', repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, clientX: 0, clientY: 0, deltaX: 0, deltaY: 0, button: 0, pointerId: 1, isPrimary: true, detail: 1, matches: false,
+    target, currentTarget: target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} }, own);
 };
 const closeDialog = (p) => { if (!p.open) return; p.open = false; delete dialogs[p.part]; const c = table.events.find((ev) => ev.part === p.part && ev.event === 'close'); if (c) exp[c.fn](eventOf('close', p.part)); refresh(); };
 globalThis.window = { ...listen('window'), get innerWidth() { return W; }, get innerHeight() { return H; }, devicePixelRatio: 1 };
@@ -161,7 +167,8 @@ function refresh() { for (const c of table.children) { const given = exp[c.fn]()
 // back): the one before it is gone with what it listened for and its open dialogs; what it kept in localStorage is not
 let madeNote = null, holder = null;
 async function open(again) {
-  if (again) { for (const k of Object.keys(listeners)) delete listeners[k]; for (const k of Object.keys(dialogs)) delete dialogs[k]; for (const k of Object.keys(nodes)) delete nodes[k]; for (const k of Object.keys(kids)) delete kids[k]; for (const k of Object.keys(lastGiven)) delete lastGiven[k]; }
+  // (the scene it drew is made again with it: its camera is a new one, as it first was)
+  if (again) { api.camera.aspect = 1; api.camera.fov = 50; for (const k of Object.keys(listeners)) delete listeners[k]; for (const k of Object.keys(dialogs)) delete dialogs[k]; for (const k of Object.keys(nodes)) delete nodes[k]; for (const k of Object.keys(kids)) delete kids[k]; for (const k of Object.keys(lastGiven)) delete lastGiven[k]; }
   exp = Page();
   for (const c of table.children) { const given = exp[c.fn](); kids[c.part] = makers[c.tag](...c.params.map((p) => given[p])); }
   // what was made, as the making functions left it (a picture they wait for has come: nothing in Godot waits for one)
@@ -181,9 +188,11 @@ await open(false);
 const skipped = found.skip.map((s) => s.part);
 const under = (part, of) => part === of || part.startsWith(of + '/');
 const noNode = (part) => skipped.some((s) => under(part, s));
-const surface = table.events.filter((ev) => ev.event.startsWith('pointer') && noNode(ev.part) && !['button', 'a'].includes(tagOf(ev.part))).map((ev) => [ev.event, ev.fn, ev.part]);
-const fire = (fn, e) => { exp[fn](e); refresh(); };
-const press = (part, type, fields = {}) => { for (const ev of table.events) if (ev.part === part && ev.event === type) fire(ev.fn, eventOf(type, part, fields)); };
+const surface = table.events.filter((ev) => (ev.event.startsWith('pointer') || ev.event === 'wheel') && noNode(ev.part) && !['button', 'a'].includes(tagOf(ev.part))).map((ev) => [ev.event, ev.fn, ev.part]);
+for (const s of surface) layer.add(s[2]);
+const fire = (fn, e, row) => { if (row === undefined) exp[fn](e); else exp[fn](e, row); refresh(); };
+// an event on a part; on a row of a <list>, `row` says which (the first, if it is not said)
+const press = (part, type, fields = {}) => { for (const ev of table.events) if (ev.part === part && ev.event === type) fire(ev.fn, eventOf(type, part, fields), ev.rows ? fields.row ?? 0 : undefined); };
 const key = (type, name, fields = {}) => { const e = eventOf(type, '', { ...fields, key: name }); for (const f of [...(listeners['window:' + type] ?? [])]) f(e);
   if (type === 'keydown' && name === 'Escape' && !e.defaultPrevented) for (const p of Object.values(dialogs)) closeDialog(p); refresh(); };
 const screen = (type, x, y, fields = {}) => { if (Object.keys(dialogs).length) return; for (const s of surface) if (s[0] === type) fire(s[1], eventOf(type, s[2], { clientX: x, clientY: y, ...fields })); };
@@ -248,14 +257,21 @@ const seed = plan.seed ?? 20261224, random = mulberry(seed);
 const pick = (list) => list[Math.floor(random() * list.length)];
 const between = (a, b) => a + Math.floor(random() * (b - a + 1));
 const keys = found.tried?.keys ?? [];
-const clickable = [...new Set(table.events.filter((e) => e.event === 'click').map((e) => e.part))].filter((p) => !noNode(p));
+// what can be clicked: a part, or a row of a <list> ("part#2": every row is one, there are as many as the page says)
+const at = (id) => { const i = id.lastIndexOf('#'); return i < 0 ? [id] : [id.slice(0, i), Number(id.slice(i + 1))]; };
+const rowsOf = (part) => { const n = table.parts[part]?.count; try { return n ? exp[n]() : 0; } catch { return 0; } };
+const clickable = [...new Set(table.events.filter((e) => e.event === 'click').map((e) => e.part))].filter((p) => !noNode(p))
+  .flatMap((p) => (table.events.some((e) => e.part === p && e.event === 'click' && e.rows) ? Array.from({ length: rowsOf(p) }, (_, k) => `${p}#${k}`) : [p]));
+// an <input> that tells of its value: it is set to values between its ends, in its steps
+const inputs = table.events.filter((e) => /^(input|change)$/.test(e.event) && table.parts[e.part]?.input && !e.rows && !noNode(e.part)).map((e) => [e.part, e.event]);
 const dialogParts = Object.keys(table.parts).filter((p) => tagOf(p) === 'dialog');
-const truthy = (fn) => { try { return !!exp[fn](); } catch { return false; } };
-const reachable = (part) => {
+const truthy = (fn, row) => { try { const v = exp[fn](); return !!(row === undefined ? v : v?.[row]); } catch { return false; } };
+const reachable = (id) => {
+  const [part, row] = at(id);
   const open = Object.keys(dialogs), inside = dialogParts.find((d) => part !== d && under(part, d));
   if (open.length ? !open.some((d) => under(part, d)) : !!inside) return false;
   if (table.bindings.some((b) => b.kind === 'when' && under(part, b.part) && !truthy(b.fn))) return false;
-  return !table.bindings.some((b) => b.kind === 'attr' && b.name === 'disabled' && b.part === part && truthy(b.fn));
+  return !table.bindings.some((b) => b.kind === 'attr' && b.name === 'disabled' && b.part === part && truthy(b.fn, b.rows ? row ?? 0 : undefined));
 };
 let acts = 0, played = {};
 async function play(step, look = false) {
@@ -264,7 +280,7 @@ async function play(step, look = false) {
     case 'look': break;
     case 'time': await frames(step[1], step.length > 3 ? step[2] / step[3] : STEP); break;
     case 'press': press(step[1], step[2], step[3]); break;
-    case 'click': for (const type of ['pointerdown', 'pointerup', 'click']) press(step[1], type); break;
+    case 'click': for (const type of ['pointerdown', 'pointerup', 'click']) press(step[1], type, step.length > 2 ? { row: step[2] } : {}); break;
     case 'key': key(step[1], step[2], step[3]); break;
     case 'screen': screen(step[1], step[2], step[3], step[4]); break;
     case 'blur': windowEvent('window', 'blur'); break;
@@ -287,7 +303,20 @@ const gestures = {
     if (random() < 0.4) { await play(['screen', 'pointermove', x - dx, y]); await wait(between(5, 30)); } await play(['screen', 'pointerup', x + dx, y]); },
   async swipe() { const [x, y] = point(), dy = pick([-1, -1, 1]) * between(40, 110); await play(['screen', 'pointerdown', x, y]); await wait(2); await play(['screen', 'pointermove', x + between(-4, 4), y + dy]); await wait(3); await play(['screen', 'pointerup', x, y + dy]); },
   async cancel() { const [x, y] = point(); await play(['screen', 'pointerdown', x, y]); await wait(2); await play(['screen', 'pointermove', x + 60, y, { isPrimary: false }]); await wait(2); await play(['screen', 'pointercancel', x + 60, y]); },
+  // the wheel turned over the layer, a few notches one way
+  async wheel() { const [x, y] = point(), dy = pick([-100, 100]); for (let n = between(1, 4); n > 0; n--) { await play(['screen', 'wheel', x, y, { deltaY: dy }]); await wait(between(1, 6)); } },
+  // two fingers on the layer, moved a little apart or together (a little: a view brought much nearer stops at its
+  // nearest, and then nothing shows how far the fingers went), lifted one after the other
+  async pinch() { const [x, y] = point(), a = between(40, 80), b = a + pick([-1, 1]) * between(2, 7);
+    await play(['screen', 'pointerdown', x - a, y]); await wait(2); await play(['screen', 'pointerdown', x + a, y, { pointerId: 2, isPrimary: false }]); await wait(2);
+    await play(['screen', 'pointermove', x - b, y]); await wait(2); await play(['screen', 'pointermove', x + b, y, { pointerId: 2, isPrimary: false }]); await wait(between(3, 20));
+    await play(['screen', 'pointerup', x + b, y, { pointerId: 2, isPrimary: false }]); await wait(2); await play(['screen', 'pointerup', x - b, y]); },
 };
+// a layer that hears the wheel brings the view nearer and further: it is given the wheel, and two fingers
+const zooms = surface.some((s) => s[0] === 'wheel');
+// an <input> set to a value: one of its steps between its ends (0 to 100 by 1 where it does not say)
+const valueOf = (part) => { const i = table.parts[part].input, lo = Number(i.min ?? 0), hi = Number(i.max ?? 100), by = Number(i.step ?? 1) || 1; return String(+(lo + by * between(0, Math.max(0, Math.round((hi - lo) / by)))).toFixed(6)); };
+const setInput = async ([part, type]) => { await play(['press', part, type, { value: valueOf(part) }]); };
 
 await play(['look'], true);
 for (let i = 0; i < 3; i++) await wait(120, true);                  // by itself for a while, as it starts
@@ -304,13 +333,15 @@ for (const l of (found.later ?? []).filter((x) => x.open)) {         // a dialog
 // each key and each click once; one that opens a dialog would put the rest out of reach, so the dialog is closed again
 const clicked = new Set();
 const shut = async () => { if (Object.keys(dialogs).length) { await wait(4); await tap('Escape', 2); await wait(4); } };
-const click = async (p, fields) => { clicked.add(p); await play(fields ? ['press', p, 'click', fields] : ['click', p]); };
+const click = async (id, fields) => { clicked.add(id); const [p, row] = at(id);
+  await play(fields ? ['press', p, 'click', row === undefined ? fields : { ...fields, row }] : row === undefined ? ['click', p] : ['click', p, row]); };
 // each click, then each key (a button that is there only at the start, like one that starts a game, is gone once a key has started it)
-for (const p of clickable) if (reachable(p)) { await click(p); await wait(between(6, 30)); if (!Object.keys(dialogs).some((d) => under(p, d))) await shut(); }
+for (const p of clickable) if (reachable(p)) { await click(p); await wait(between(6, 30)); if (!Object.keys(dialogs).some((d) => under(at(p)[0], d))) await shut(); }
 for (const k of keys) { await tap(k); await wait(between(6, 40)); await shut(); }
-for (const p of clickable) if (reachable(p) && tagOf(p) === 'button') { await click(p, { detail: 0 }); await wait(30); await shut(); }     // a button pressed from the keyboard
+for (const p of clickable) if (reachable(p) && tagOf(at(p)[0]) === 'button') { await click(p, { detail: 0 }); await wait(30); await shut(); }     // a button pressed from the keyboard
 await shut();
-if (surface.length) for (const g of ['tap', 'drag', 'drag', 'swipe', 'swipe', 'swipe', 'cancel']) { await gestures[g](); await wait(between(10, 40)); }
+for (const i of inputs) for (let n = 0; n < 3; n++) if (reachable(i[0])) { await setInput(i); await wait(between(6, 30)); }                    // each <input> set a few times
+if (surface.length) for (const g of ['tap', 'drag', 'drag', 'swipe', 'swipe', 'swipe', 'cancel', ...(zooms ? ['wheel', 'wheel', 'pinch', 'pinch'] : [])]) { await gestures[g](); await wait(between(10, 40)); }
 await play(['blur']); await wait(5); await play(['hidden', true]); await wait(20, true); await play(['hidden', false]); await wait(20);
 await play(['resize', 800, 1200]); await wait(40, true); await play(['resize', 1920, 1080]); await wait(40, true); await play(['resize', ...plan.view]); await wait(10);
 for (let n = 0; n < (plan.actions ?? 180); n++) {                    // then a long walk at random
@@ -322,8 +353,10 @@ for (let n = 0; n < (plan.actions ?? 180); n++) {                    // then a l
     if (random() < 0.15 && keys.length > 1) { const k2 = pick(keys); await play(['key', 'keydown', k]); await wait(between(2, 20)); await play(['key', 'keydown', k2]); await wait(between(2, 20)); await play(['key', 'keyup', k]); await wait(between(1, 12)); await play(['key', 'keyup', k2]); }
     else { await play(fields ? ['key', 'keydown', k, fields] : ['key', 'keydown', k]); if (random() < 0.12) { await wait(between(20, 40)); await play(['key', 'keydown', k, { repeat: true }]); } await wait(between(2, 36)); await play(['key', 'keyup', k]); } }
   else if (dice < 0.62) { const can = clickable.filter(reachable), fresh = can.filter((p) => !clicked.has(p));       // one never clicked yet first
-    if (can.length) await click(pick(fresh.length ? fresh : can), random() < 0.12 ? { detail: 0 } : undefined); }
-  else if (dice < 0.74 && surface.length) await gestures[pick(['tap', 'tap', 'drag', 'drag', 'swipe', 'cancel'])]();
+    const set = inputs.filter((i) => reachable(i[0]));
+    if (set.length && random() < 0.3) await setInput(pick(set));                                                     // or an <input> set
+    else if (can.length) await click(pick(fresh.length ? fresh : can), random() < 0.12 ? { detail: 0 } : undefined); }
+  else if (dice < 0.74 && surface.length) await gestures[pick(['tap', 'tap', 'drag', 'drag', 'swipe', 'cancel', ...(zooms ? ['wheel', 'pinch'] : [])])]();
   else if (dice < 0.78) { await play(['blur']); }
   else if (dice < 0.80) { await play(['hidden', true]); await wait(between(5, 40)); await play(['hidden', false]); }
   else if (dice < 0.83) { await play(['resize', ...pick([[800, 1200], [1920, 1080], [1024, 1024], plan.view])]); }

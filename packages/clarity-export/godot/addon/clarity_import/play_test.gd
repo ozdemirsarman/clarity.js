@@ -91,8 +91,9 @@ func _initialize() -> void:
 					page.refresh()
 			"press": page.press(s[1], s[2], s[3] if s.size() > 3 else {})
 			"click":
+				# a click on a part; on a row of a <list>, which row
 				for type in ["pointerdown", "pointerup", "click"]:
-					page.press(s[1], type)
+					page.press(s[1], type, {"row": s[2]} if s.size() > 2 else {})
 			"key": page.key(s[1], s[2], s[3] if s.size() > 3 else {})
 			"screen": page.screen(s[1], s[2], s[3], s[4] if s.size() > 4 else {})
 			"blur": page.window_event("window", "blur")

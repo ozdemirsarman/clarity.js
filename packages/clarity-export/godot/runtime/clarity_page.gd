@@ -91,6 +91,8 @@ class PageEvent:
 	var shiftKey := false
 	var clientX := 0.0
 	var clientY := 0.0
+	var deltaX := 0.0
+	var deltaY := 0.0
 	var button := 0
 	var pointerId := 1
 	var isPrimary := true
@@ -110,6 +112,14 @@ class Target:
 	extends RefCounted
 	var part := ""
 	var tag := ""
+	var value: Variant = ""             # what an <input> holds now
+	var box := Rect2()                  # where it is on the screen (a layer over the scene: the whole window)
+	var clientWidth: float:
+		get: return box.size.x
+	var clientHeight: float:
+		get: return box.size.y
+	func getBoundingClientRect() -> Dictionary:
+		return {"left": box.position.x, "top": box.position.y, "x": box.position.x, "y": box.position.y, "width": box.size.x, "height": box.size.y, "right": box.end.x, "bottom": box.end.y}
 	func closest(selector: String) -> Variant:
 		for one in selector.split(","):
 			if one.strip_edges() == tag:
@@ -254,12 +264,29 @@ func wire(ev: Dictionary) -> void:
 	if type == "close":
 		closers[part] = ev.fn
 		return
+	# on a row of a <list>: each row's own button, which says which row it is
+	if ev.get("rows", false):
+		var each: Array = rows.get(part, [node] if node else [])
+		for i in each.size():
+			var row_press: Button = each[i].get_node_or_null("Press")
+			if row_press == null:
+				continue
+			match type:
+				"click": row_press.pressed.connect(func() -> void: fire(ev.fn, event_of("click", part), i))
+				"pointerdown": row_press.button_down.connect(func() -> void: fire(ev.fn, event_of("pointerdown", part), i))
+				"pointerup", "lostpointercapture": row_press.button_up.connect(func() -> void: fire(ev.fn, event_of(type, part), i))
+		return
+	# an <input> a person slides (page_import.gd made it a slider): its value, as the browser says it (a word)
+	var slide: Range = node.get_node_or_null("Slide") if node else null
+	if slide != null and type in ["input", "change"]:
+		slide.value_changed.connect(func(v: float) -> void: fire(ev.fn, event_of(type, part, {"value": JS.str_(v)})))
+		return
 	if press == null:
 		# a part with no node that takes pointers and is not a button: a layer over the scene (it was left out of the
 		# dump for that), which takes what the screen behind the interface is given. A button with no node is not on
 		# this screen (the page shows it on a touch screen only, say).
 		var tag := String(table.parts[part].tag) if table.parts.has(part) else ""
-		if type.begins_with("pointer") and node == null and not tag in ["button", "a"]:
+		if (type.begins_with("pointer") or type == "wheel") and node == null and not tag in ["button", "a"]:
 			surface.append([type, ev.fn, part])
 		return
 	match type:
@@ -275,14 +302,24 @@ func event_of(type: String, part: String, fields := {}) -> PageEvent:
 	var t := Target.new()
 	t.part = part
 	t.tag = (String(table.parts[part].tag) if table.parts.has(part) else "") if part != "" else "body"
+	# a part with a node is where its node is; a layer over the scene (no node) is as large as the window
+	var node: Control = nodes.get(part)
+	t.box = node.get_global_rect() if node != null else Rect2(Vector2.ZERO, Clarity.window_size())
 	e.target = t
 	e.currentTarget = t
 	for k in fields:
-		e.set(k, fields[k])
+		if k == "value":
+			t.value = fields[k]         # what an <input> holds is its own, not the event's
+		elif k != "row":
+			e.set(k, fields[k])
 	return e
 
-func fire(fn: String, e: PageEvent) -> void:
-	component.call(fn, e)
+## An on:event's function called; on a row of a <list> it is told which row (`row`: its place among the rows).
+func fire(fn: String, e: PageEvent, row := -1) -> void:
+	if row >= 0:
+		component.call(fn, e, float(row))
+	else:
+		component.call(fn, e)
 	refresh()
 
 # ── what the page is given: the same entry points for a person's input and for a test ──────────────────────────────
@@ -291,7 +328,7 @@ func fire(fn: String, e: PageEvent) -> void:
 func press(part: String, type := "click", fields := {}) -> void:
 	for ev in table.events:
 		if ev.part == part and ev.event == type:
-			fire(ev.fn, event_of(type, part, fields))
+			fire(ev.fn, event_of(type, part, fields), int(fields.get("row", 0)) if ev.get("rows", false) else -1)
 
 ## A key, as the window hears it (keydown / keyup). A modal dialog closes on Escape, as a browser's does.
 func key(type: String, name: String, fields := {}) -> void:
@@ -337,12 +374,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		held_pointer = event.pressed
 		screen("pointerdown" if event.pressed else "pointerup", event.position.x, event.position.y)
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		# a notch of the wheel, as a browser says it (down is more)
+		screen("wheel", event.position.x, event.position.y, {"deltaY": 100.0 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -100.0})
 	elif event is InputEventMouseMotion:
 		screen("pointermove", event.position.x, event.position.y)
-	elif event is InputEventScreenTouch and event.index == 0:
-		screen("pointerdown" if event.pressed else "pointerup", event.position.x, event.position.y)
-	elif event is InputEventScreenDrag and event.index == 0:
-		screen("pointermove", event.position.x, event.position.y)
+	elif event is InputEventScreenTouch:
+		# each finger is a pointer of its own (the first is the primary one)
+		screen("pointerdown" if event.pressed else "pointerup", event.position.x, event.position.y, {} if event.index == 0 else {"pointerId": event.index + 1, "isPrimary": false})
+	elif event is InputEventScreenDrag:
+		screen("pointermove", event.position.x, event.position.y, {} if event.index == 0 else {"pointerId": event.index + 1, "isPrimary": false})
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and component != null:
@@ -534,6 +575,14 @@ func put_attribute_on(node: Control, name: String, v: Variant) -> void:
 			var press := node.get_node_or_null("Press") as Button
 			if press:
 				press.disabled = JS.truthy(v)
+			var slide_ := node.get_node_or_null("Slide") as Slider
+			if slide_:
+				slide_.editable = not JS.truthy(v)
+		"value":
+			# what an <input> holds, put there by the page: it is shown, not said back as a change
+			var slide := node.get_node_or_null("Slide") as Range
+			if slide:
+				slide.set_value_no_signal(JS.num(v))
 		"aria-label":
 			var press := node.get_node_or_null("Press") as Button
 			if press:

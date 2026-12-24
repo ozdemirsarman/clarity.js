@@ -82,6 +82,8 @@ const walk = (rootSel, skip, flag) => page.evaluate(([rootSel, skip, flag]) => {
     const e = { id, parent, part: el.dataset.part || null, tag: el.tagName.toLowerCase(), cls: [...el.classList], label: el.getAttribute('aria-label') || '', box: [r.x, r.y, r.width, r.height],
       opacity: Number(cs.opacity), bg: drawn ? null : bg, border: drawn || !border ? null : { widths, colour: borderColour },
       radii: drawn ? [0, 0, 0, 0] : radii.map(px), photo: drawn && r.width > 0 && r.height > 0, texts: [], button: el.tagName === 'BUTTON' || el.tagName === 'A', disabled: !!el.disabled };
+    // an <input>: what kind it is, between what it runs and what it holds (a slider is made a slider in Godot)
+    if (el.tagName === 'INPUT') e.input = { type: el.type, min: el.min, max: el.max, step: el.step, value: el.value };
     if (el.tagName === 'DIALOG') { const bs = getComputedStyle(el, '::backdrop'), b = colour(bs.backgroundColor); if (b[3] > 0) e.backdrop = b; const blur = /blur\(([\d.]+)px\)/.exec(bs.backdropFilter || '')?.[1]; if (blur) e.backdropBlur = Number(blur); }
     if (flag && (el.matches(flag) || el.closest(flag))) e.flagged = true;
     out.push(e);

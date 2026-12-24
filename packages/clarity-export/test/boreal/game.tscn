@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://boreal/game/boreal_game.gd" id="1"]
+[ext_resource type="PackedScene" path="res://boreal/boreal.tscn" id="2"]
+
+[node name="RoseMeridian" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Scene" parent="." instance=ExtResource("2")]

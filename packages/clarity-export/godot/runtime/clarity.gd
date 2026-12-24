@@ -438,6 +438,10 @@ static func tick(delta: float) -> void:
 static var view := Vector2.ZERO
 static var _resizers: Array = []
 
+## How large the window is: the size given by hand, or its own.
+static func window_size() -> Vector2:
+	return view if view != Vector2.ZERO else (Engine.get_main_loop() as SceneTree).root.get_visible_rect().size
+
 static func resized() -> void:
 	for r in _resizers.duplicate():
 		r.fire()
@@ -528,8 +532,10 @@ class SceneApi:
 
 	func _init(cam: Camera3D = null) -> void:
 		camera.camera = cam
+		# what the code reads of a camera nothing has been asked of yet is the same wherever the scene is played (an
+		# angle of 50, a square picture: the play's camera in trace-play.mjs), not what the dump left on the node: a
+		# page made again asks its new camera for its own angle again, as it does in a browser
 		if cam:
-			camera.fov = cam.fov
 			camera.near = cam.near
 			camera.far = cam.far
 

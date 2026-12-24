@@ -25,7 +25,11 @@
 //              the order its own file names its props in
 //   rows       an element inside <list items={…} as="x">: there is one of it for every item, all with one part name.
 //              A binding on it is worked out for every item at once: bind_N() gives back a list, one value a row
-//              (`rows` in the table), in the items' order
+//              (`rows` in the table), in the items' order. An on:event on it is a function of the event and of which
+//              row it was (on_N(e, row)), with the row's own names standing for that row's; how many rows there are
+//              is a function too (count_N), for the play, which clicks every one
+//   input      an <input> that tells of its value (on:input, on:change): its kind and its ends as written
+//              (`input` on the part), for the play, which sets it to values between them
 // Every part is called by its part name, its place in the markup (src/part-names.js of Clarity), which an export
 // build also writes on the page's elements: so a binding here, a part the browser measured and a node in Godot are
 // the same part. The table goes to <bindings.json>.
@@ -37,8 +41,11 @@ const acorn = createRequire((process.env.CLARITY_REPO || '/home/claude/clarity-d
 const args = process.argv.slice(2);
 const flag = (f) => { const i = args.indexOf(f); return i >= 0 ? args.splice(i, 2)[1] : null; };
 const pageOut = flag('--page');
+// --source <file>: the component's text is read from there (a page read through to the component it hands on to,
+// src/wrapper.js); it still stands where <Component.clarity> is, and is called by that name
+const sourceText = flag('--source');
 const [input, output] = args;
-const src = fs.readFileSync(input, 'utf8');
+const src = fs.readFileSync(sourceText ?? input, 'utf8');
 const fail = (why) => { console.log(`component-of: ${input.split('/').pop()}: ${why}`); process.exit(2); };
 
 // where the brace that opens at `open` closes, minding strings, template literals and comments
@@ -75,14 +82,21 @@ for (const word of ['onMount', 'onCleanup', 'render', 'effect']) {
 }
 if (/(^|[\s;}])effect\s+on\s*\(/.test(body)) fail('effect on(…){} is not carried yet');
 // `computed x=…`: a function that works it out when asked; the uses of the name become calls further down
+// (the expression may run over several lines: where it ends is read as JavaScript reads it)
 const computeds = [];
-const lines = body.split('\n').filter((l) => !/^\s*ai:/.test(l)).map((l) => l.replace(/^(\s*)state\s+/, '$1let '))
-  .map((l) => { const c = /^(\s*)computed\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=(?!=)\s*(.+?);?\s*$/.exec(l); if (!c) return l; computeds.push(c[2]); return `${c[1]}function ${c[2]}(){return (${c[3]})}`; });
+for (let m, re = /^([ \t]*)computed\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=(?!=)/gm; (m = re.exec(body));) {
+  let e; try { e = acorn.parseExpressionAt(body, m.index + m[0].length, { ecmaVersion: 'latest' }); } catch (err) { fail(`computed ${m[2]}: its expression does not read as JavaScript (${err.message})`); }
+  const made = `${m[1]}function ${m[2]}(){return (${body.slice(e.start, e.end)})}`;
+  body = body.slice(0, m.index) + made + body.slice(e.end);
+  computeds.push(m[2]); re.lastIndex = m.index + made.length;
+}
+const lines = body.split('\n').filter((l) => !/^\s*ai:/.test(l)).map((l) => l.replace(/^(\s*)state\s+/, '$1let '));
 if (lines.some((l) => /^\s*computed\s/.test(l))) fail('a `computed` that is not `computed name=expression` on one line is not carried yet');
 const effects = (blocks.effect ?? []).map((code, i) => ({ fn: `effect_${i}`, code }));
 const markup = (blocks.render ?? []).join('\n');
 const created = /onCreated=\{(\w+)\}/.exec(markup)?.[1];
-const objects = [...markup.matchAll(/<Primitive\s+object=\{(\w+)\}/g)].map((m) => m[1]);
+// what it puts in the scene: a name (root) or a thing of a name's (stage.root)
+const objects = [...markup.matchAll(/<Primitive\s+object=\{\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\}/g)].map((m) => m[1]);
 // the imports the script needs: not the components and styles (the exporter carried those as data); a picture or a
 // sound is its file's name
 const ASSET = /\.(webp|png|jpe?g|gif|svg|avif|mp3|ogg|wav|m4a)['"]/;
@@ -105,7 +119,7 @@ if (pageOut) {
   nameParts(render.root);
   const text = (n) => src.slice(n.start, n.end);
   table = { format: 'clarity-page-bindings', version: 1, component: name, from: input.split('/').slice(-2).join('/'), parts: {}, bindings: [], events: [], children: [] };
-  let nb = 0, ne = 0, nc = 0;
+  let nb = 0, ne = 0, nc = 0, nl = 0;
   // a binding on a row of a <list>: worked out for every item, a list of values in the items' order
   const bind = (part, kind, extraFields, code, row = null) => {
     const fn = `bind_${nb++}`;
@@ -171,12 +185,27 @@ if (pageOut) {
     const cls = classOf(node);
     const href = node.attrs.find((a) => a.type === 'Attr' && a.name === 'href' && a.value?.type === 'Literal')?.value.value;
     table.parts[part] = { tag: node.tag, classes: cls?.value?.type === 'Literal' ? String(cls.value.value ?? '').split(/\s+/).filter(Boolean) : [], ...(href ? { href } : {}), ...(row ? { rows: true } : {}) };
+    // an <input> that tells of its value (on:input, on:change): what kind it is and between what it runs, as written
+    if (node.tag === 'input' && node.attrs.some((a) => a.type === 'EventAttr' && /^(input|change)$/.test(a.event))) {
+      const said = (name) => { const a = node.attrs.find((x) => x.type === 'Attr' && x.name === name); return a?.value?.type === 'Literal' ? String(a.value.value) : null; };
+      table.parts[part].input = { type: said('type') ?? 'text', min: said('min'), max: said('max'), step: said('step') };
+    }
     for (const a of node.attrs) {
-      if (a.type === 'EventAttr' && row) fail(`--page: on:${a.event} on a row of a <list> is not carried yet`);
       if (a.type === 'EventAttr') {
         if (a.modifiers?.length) fail(`--page: on:${a.event}|${a.modifiers.join('|')}: modifiers are not carried yet`);
         const h = a.handler, fn = `on_${ne++}`;
         const call = h.type === 'ArrowFunctionExpression' || h.type === 'FunctionExpression' ? `(${text(h)})(e)` : h.type === 'Identifier' || h.type === 'MemberExpression' ? `${text(h)}?.(e)` : text(h);
+        if (row) {
+          // on a row of a <list>: the function is told which row it was (its place among the items), and the row's
+          // own names (as="item" index="i") stand for that row's; how many rows there are is a function too (count_N)
+          const uses = (name) => new RegExp(`(^|[^\\w$.])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(text(h));
+          const mine = [uses(row.as) ? `${row.as}=(${row.items})[row_]` : '', uses(row.index) ? `${row.index}=row_` : ''].filter(Boolean);
+          if (!row.count) { row.count = `count_${nl++}`; extra.push(` function ${row.count}(){return (${row.items}).length}`); }
+          table.parts[part].count = row.count;
+          extra.push(` function ${fn}(e,row_){${mine.length ? `const ${mine.join(',')};` : ''}${call}}`);
+          table.events.push({ part, event: a.event, fn, rows: true });
+          continue;
+        }
         extra.push(` function ${fn}(e){${call}}`);
         table.events.push({ part, event: a.event, fn });
         continue;
