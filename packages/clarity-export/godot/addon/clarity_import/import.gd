@@ -14,6 +14,7 @@ var textures := {}
 var meshes := {}
 var materials := {}
 var layouts := {}
+var priorities := {}     # a node's order → the render priority its material gets
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -101,6 +102,7 @@ func build(scene_name: String) -> int:
 	# the tree
 	var top := Node3D.new()
 	top.name = scene_name.capitalize()
+	rank_orders()
 	var world := make(scene.root, top, top)
 	world.name = "World"
 
@@ -132,6 +134,26 @@ func build(scene_name: String) -> int:
 	top.free()
 	return 0 if result == OK else 1
 
+## Godot's render priority runs from -128 to 127; a scene's orders need not (a sky at -5000, its glow at -4950, its
+## curtains at -4900). Where they all fit they are kept as they are. Where they do not, they keep their order among
+## each other and not their numbers: cut off at -128 those three would be one, and which is drawn over which would
+## be left to how far each is (a sky that does not write depth is drawn among the see-through things in Godot, so
+## it would cover the light added before it).
+func rank_orders() -> void:
+	var orders: Array = []
+	var walk := func(n: Dictionary, again: Callable) -> void:
+		if n.geometry != null and n.material != null and not orders.has(int(n.order)):
+			orders.append(int(n.order))
+		for child in n.children:
+			again.call(child, again)
+	walk.call(scene.root, walk)
+	orders.sort()
+	var fits: bool = orders.is_empty() or (orders[0] >= -128 and orders[-1] <= 127)
+	var below := orders.filter(func(o): return o < 0)
+	var above := orders.filter(func(o): return o > 0)
+	for o in orders:
+		priorities[o] = o if fits else (0 if o == 0 else (maxi(-128, below.find(o) - below.size()) if o < 0 else mini(127, above.find(o) + 1)))
+
 func value_of(type: String, value: Variant) -> Variant:
 	match type:
 		"float": return float(value)
@@ -148,7 +170,7 @@ func make(n: Dictionary, parent: Node, owner: Node) -> Node3D:
 		var drawn := MeshInstance3D.new()
 		drawn.mesh = meshes[int(n.geometry)]
 		var material: ShaderMaterial = materials[int(n.material)]
-		material.render_priority = clampi(int(n.order), -128, 127)
+		material.render_priority = priorities.get(int(n.order), clampi(int(n.order), -128, 127))
 		drawn.material_override = material
 		# how the mesh was laid out (which channel holds which attribute, how many copies were written out):
 		# what the scene's own per-frame code needs to rewrite it (clarity.gd)

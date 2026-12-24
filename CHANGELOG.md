@@ -48,10 +48,21 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tools: every file made is byte for byte the one proven before, and in Godot the same counts as before, none
   differ (642 steps: 51,281 values of the page, 4,828 calls on the camera, 708 on the audio, 5,488 things drawn;
   822 steps: 43,514, 8,200, 994 and 3,750).
-- **Not there yet:** nobody has looked at Rose Meridian in Godot, and its picture was not compared with the
-  browser's (`--compare`). The slider is Godot's own, not the page's look of one. A strength `sky.js` falls back on
-  where none is given (0.74) is never used by the play, so a change to it is not caught. Of Breakwater Run, as
-  before: the lens's glow, and what a class that is worked out makes of a part.
+- **The picture, measured against the browser's:** Rose Meridian's aurora did not show in Godot at all (the upper
+  half of the picture averaged 13, 12, 28 of 255; in the browser 118, 42, 92), though every number the code hands
+  the shaders was right. Three things, each now carried by rule: light that is added (`blend: 'add'`) is added as
+  it is whatever its alpha, as Clarity adds it (Godot adds it times its alpha, and a light is often written with
+  alpha 0); orders that do not fit Godot's render priority (a sky at -5000, its glow at -4950, its curtains at
+  -4900) keep their order among each other instead of all being cut off at -128 (a sky that writes no depth is
+  drawn among the see-through things in Godot, and covered the light added before it); a depth written by hand
+  (`w × .99991`: the far plane, a hair nearer, as WebGL counts depth) is said again as Godot counts it. After:
+  the upper half averages 82, 25, 64, and 29% of the picture's pixels are more than 32 of 255 from the browser's
+  (42% before). Breakwater Run's picture at rest is nearer too: 4.2% (5.2% before); Afterglow Skate's is the same
+  pixel for pixel (its orders keep their order, it adds no light).
+- **Not there yet:** nobody has looked at Rose Meridian in Godot; its sky is still darker there than in the
+  browser, and why is not known. The slider is Godot's own, not the page's look of one. A strength `sky.js` falls
+  back on where none is given (0.74) is never used by the play, so a change to it is not caught. Of Breakwater
+  Run, as before: the lens's glow, and what a class that is worked out makes of a part.
 
 ### `clarity export godot`, stage 5, first half: Breakwater Run (`@clarity-js/export`, not published yet)
 - **A second scene, written another way, is carried with no GDScript by hand.** Breakwater Run (a race: its loop in

@@ -95,6 +95,10 @@ export function translate(material, channels, textures = {}, lens = null) {
   mode.push(material.depthWrite && !background ? 'depth_draw_opaque' : 'depth_draw_never');
   if (material.depthTest === false && !background) mode.push('depth_test_disabled');
   if (background) notes.push('a background (no depth test, drawn first): kept behind everything by its depth instead of by its order');
+  // a depth written by hand, gl_Position = vec4(xy, w * .99991, w): the far plane, a hair nearer, as WebGL counts depth
+  // (-1 near, 1 far). Godot counts it another way, so the same place is said again from its own projection
+  const byHand = background ? null : [...v.main.matchAll(/\bgl_Position\s*=[^;]*;/g)].map((m) => /(?<![\w.])(0?\.9999\d*)(?![\w.])/.exec(m[0])?.[1]).filter(Boolean).at(-1) ?? null;
+  if (byHand) notes.push(`a depth written by hand (w × ${byHand}: the far plane, a hair nearer): said again as this renderer counts depth`);
   if (material.polygonOffset) notes.push('polygonOffset is not carried over');
 
   // uniforms: Godot's own for the four the renderer gives, the rest declared once
@@ -149,16 +153,16 @@ export function translate(material, channels, textures = {}, lens = null) {
       FILM[lens.tone] ?? FILM.hill,
       `vec3 clarity_lens(vec3 c) { c = clarity_film(max(c, vec3(0.0)) * ${Number(lens.exposure ?? 1).toFixed(4)}); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }`,
     ].join('\n') : '',
-    background ? [
+    background || byHand ? [
       '// The depth of the far plane, a hair nearer, as this renderer counts depth (its range and direction differ between renderers).',
-      'float clarity_far_depth(mat4 inverse_projection) {',
+      'float clarity_far_depth(mat4 inverse_projection, float hair) {',
       ' float near = 1.0e9, far = 0.0, near_depth = 0.0, far_depth = 0.0;',
       ' for (int i = -1; i <= 1; i++) {',
       '  vec4 p = inverse_projection * vec4(0.0, 0.0, float(i), 1.0);',
       '  float d = -p.z / p.w;',
       '  if (d > 0.0 && d < 1.0e9) { if (d > far) { far = d; far_depth = float(i); } if (d < near) { near = d; near_depth = float(i); } }',
       ' }',
-      ' return mix(far_depth, near_depth, 0.00001);',
+      ' return mix(far_depth, near_depth, hair);',
       '}',
     ].join('\n') : '',
     ...helpers.values(),
@@ -168,7 +172,8 @@ export function translate(material, channels, textures = {}, lens = null) {
     ...builtins(v, v.main),
     ' vec4 clarity_position = vec4(0.0, 0.0, 0.0, 1.0);',
     v.main.replace(/\bgl_Position\b/g, 'clarity_position').trim(),
-    background ? ' clarity_position.z = clarity_far_depth(INV_PROJECTION_MATRIX) * clarity_position.w;   // behind everything' : '',
+    background ? ' clarity_position.z = clarity_far_depth(INV_PROJECTION_MATRIX, 0.00001) * clarity_position.w;   // behind everything' : '',
+    byHand ? ` clarity_position.z = clarity_far_depth(INV_PROJECTION_MATRIX, ${((1 - Number(byHand)) / 2).toFixed(7)}) * clarity_position.w;   // where the shader put it, as depth is counted here` : '',
     ' POSITION = clarity_position;',
     '}',
     '',
@@ -178,7 +183,9 @@ export function translate(material, channels, textures = {}, lens = null) {
     f.main.replace(/\bgl_FragCoord\b/g, 'FRAGCOORD').replace(/\bgl_FrontFacing\b/g, 'FRONT_FACING').trim(),
     lens ? ` vec3 clarity_shown = clarity_lens(${out}.rgb);` : '',
     ` ALBEDO = OUTPUT_IS_SRGB ? ${lens ? 'clarity_shown' : out + '.rgb'} : clarity_screen_to_linear(${lens ? 'clarity_shown' : out + '.rgb'});`,
-    material.blend ? ` ALPHA = ${out}.a;` : '',
+    // Clarity's 'add' adds the colour as it is, whatever its alpha (ONE, ONE: a light is often written with alpha 0);
+    // Godot's blend_add adds the colour times its alpha
+    material.blend === 'add' ? ' ALPHA = 1.0;' : material.blend ? ` ALPHA = ${out}.a;` : '',
     '}',
     '',
   ].filter((l) => l !== '').join('\n').replace(/\n(void (?:vertex|fragment)\(\))/g, '\n\n$1');
