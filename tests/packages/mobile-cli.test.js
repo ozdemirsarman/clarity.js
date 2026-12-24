@@ -190,11 +190,12 @@ test('doctor, Android: what is installed, what it needs, whose app, its version 
   const dev = project({ ...NODE_MODULES(), ...ANDROID(), 'capacitor.config.json': '{"appId":"market","appName":"Market","webDir":"dist","server":{"url":"http://10.0.2.2:5173"}}', 'clarity.mobile.json': '{"webDir":"mobile-dist"}' })
   assert.deepEqual(fails({ dir: dev }), ['APP_ID', 'WEB_DIR_SAME', 'DEV_SERVER', 'ANDROID_APP'])
   assert.deepEqual(fails({ dir: project({ ...ANDROID(), 'node_modules/@capacitor/core/package.json': '{"version":"9.0.0"}', 'node_modules/@capacitor/cli/package.json': '{"version":"7.4.0"}', 'node_modules/@capacitor/android/package.json': '{"version":"9.0.0"}' }) }), ['CAPACITOR_PACKAGES'])
-  // a plugin that compiles with one JDK and no other: a newer one on the PATH does not do (a real build with JDK 25 stopped there)
-  const pinned = { 'package.json': '{"dependencies":{"@capacitor/geolocation":"^9.0.0"}}', 'node_modules/@capacitor/geolocation/android/build.gradle': 'kotlin {\n    jvmToolchain(21)\n}\n' }
+  // a plugin that compiles with one JDK and no other: a newer one on the PATH does not do (a real build with JDK 25 stopped there).
+  // The one it asks for here is a number no machine has: doctor also looks where Linux keeps its JDKs, and GitHub's runner has a 21
+  const pinned = { 'package.json': '{"dependencies":{"@capacitor/geolocation":"^9.0.0"}}', 'node_modules/@capacitor/geolocation/android/build.gradle': 'kotlin {\n    jvmToolchain(97)\n}\n' }
   const at = (java, more = {}, env = {}) => one(doctor({ dir: project({ ...NODE_MODULES(), ...ANDROID(), ...pinned, ...more }), platform: 'android', run: tools(JAVA(java)), env: { ANDROID_HOME: sdk, ...env }, node: 'v22.12.0' }), 'JDK_TOOLCHAIN')
-  assert.equal(at('21.0.4').status, 'pass'); assert.equal(at('25.0.1').status, 'fail'); assert.match(at('25.0.1').why, /@capacitor\/geolocation compiles with JDK 21 and no other.*JDK 25 is not it/)
-  assert.equal(at('25.0.1', {}, { HOME: put(tmp(), { '.gradle/jdks/eclipse_adoptium-21-aarch64/release': 'x' }) }).status, 'pass', 'one Gradle finds by itself')
+  assert.equal(at('97.0.1').status, 'pass'); assert.equal(at('25.0.1').status, 'fail'); assert.match(at('25.0.1').why, /@capacitor\/geolocation compiles with JDK 97 and no other.*JDK 25 is not it/)
+  assert.equal(at('25.0.1', {}, { HOME: put(tmp(), { '.gradle/jdks/eclipse_adoptium-97-aarch64/release': 'x' }) }).status, 'pass', 'one Gradle finds by itself')
   assert.equal(at('25.0.1', { 'android/build.gradle': 'java.toolchain.languageVersion.set(JavaLanguageVersion.of(25))' }).status, 'pass', 'the project said another will do')
   // a range it can read, and one it says it cannot
   assert.equal(satisfies('v22.12.0', '>=22.0.0'), true); assert.equal(satisfies('20.19.0', '>=22.0.0'), false); assert.equal(satisfies('20.19.0', '^18.0.0 || >=20.10.0'), true); assert.equal(satisfies('22.0.0', 'latest'), null)
