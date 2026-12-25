@@ -18,7 +18,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { exportGodot, parseArgs, main, STEPS } from '../../packages/clarity-export/src/index.js'
 import { padOf, suggestPad } from '../../packages/clarity-export/src/host.js'
 import { readThrough } from '../../packages/clarity-export/src/wrapper.js'
@@ -384,4 +384,44 @@ test('a class the markup works out: every value the play gave it, for the page t
   ] }
   assert.deepEqual(classesPlayed(bindings, trace), { 'a/bar': ['', 'hot', 'hot window', 'limit'], 'a/note': ['note', 'note green'] })
   assert.deepEqual(classesPlayed(bindings, { steps: [] }), {})
+})
+
+test('a component with actions, a style{} and a computed value in brackets is lifted as plain JavaScript', async () => {
+  const dir = tmp(), file = path.join(dir, 'Lamp.clarity'), out = path.join(dir, 'lamp.mjs')
+  fs.writeFileSync(file, `component Lamp(step){
+ state level=.2
+ state on=false
+ computed picture=({level,on})
+ action change(value){level=Math.min(1,value)}
+ action async later(){change(step)}
+ function toggle(){on=!on;change(level+step)}
+ render{<p class="lamp" on:click={toggle()}>{picture.level}</p>}
+ style {
+  .lamp{color:#fff}
+  .lamp::after{content:"}"}
+ }
+}
+`)
+  const lift = spawnSync(process.execPath, [path.join(PKG, 'tools/component-of.mjs'), file, out, '--page', path.join(dir, 'table.json')], { encoding: 'utf8', env: { ...process.env, CLARITY_REPO: REPO } })
+  assert.equal(lift.status, 0, lift.stdout + lift.stderr)
+  const text = fs.readFileSync(out, 'utf8')
+  assert.match(text, /^ function change\(value\)\{level=Math\.min\(1,value\)\}$/m)
+  assert.match(text, /^ async function later\(\)\{change\(step\)\}$/m)
+  assert.match(text, /^ function picture\(\)\{return \(\(\{level,on\}\)\)\}$/m)
+  assert.doesNotMatch(text, /style|\.lamp|\baction\b/)
+  // and it does what the component does: the words before and after its click
+  const lamp = (await import(pathToFileURL(out).href)).Lamp(.5)
+  assert.equal(lamp.bind_0(), .2)
+  lamp.on_0({})
+  assert.equal(lamp.bind_0(), .7)
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('the workshops (nine scenes that share one Studio): the page is read as the Studio it hands on to', () => {
+  const nine = ['darkroom', 'marble', 'press', 'puppet', 'radio', 'stained', 'tile', 'transit', 'wind']
+  for (const s of nine) {
+    const r = readThrough(path.join(REPO, `website/demos-src/scenes/src/${s}/Experience.clarity`), { repo: REPO })
+    assert.equal(r?.why, undefined, `${s}: ${r?.why}`)
+    assert.deepEqual(r.through.map((t) => t.tag), ['Studio'], s)
+  }
 })

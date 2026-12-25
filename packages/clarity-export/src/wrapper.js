@@ -39,7 +39,7 @@ function componentOf(text) {
   if (end < 0 || text.slice(end + 1).trim() !== '' || /\bcomponent\s+\w+\s*\(/.test(text.slice(0, head.index))) return null;
   let body = text.slice(open + 1, end);
   const whole = body, blocks = {};
-  for (const word of ['onMount', 'onCleanup', 'render', 'effect']) {
+  for (const word of ['onMount', 'onCleanup', 'render', 'effect', 'style']) {
     const re = new RegExp(`(^|[\\s;}])${word}\\s*\\{`, 'g');
     let m;
     while ((m = re.exec(body))) {
@@ -113,7 +113,7 @@ export function readThrough(file, { repo, read = (f) => fs.readFileSync(f, 'utf8
   const acorn = createRequire(repo + '/')('acorn');
   const parse = (code, o = {}) => acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module', allowReturnOutsideFunction: true, ...o });
   // a component's own lines, as plain JavaScript only to find the names it declares
-  const linesNames = (lines) => namesOf(parse(lines.split('\n').filter((l) => !/^\s*ai:/.test(l)).map((l) => l.replace(/^(\s*)(state|computed)\s+/, '$1let ')).join('\n')));
+  const linesNames = (lines) => namesOf(parse(lines.split('\n').filter((l) => !/^\s*ai:/.test(l)).map((l) => l.replace(/^(\s*)(state|computed)\s+/, '$1let ').replace(/^(\s*)action\s+(async\s+)?(?=[A-Za-z_$][\w$]*\s*\()/, '$1$2function ')).join('\n')));
   const dir = path.dirname(file), through = [];
   let text = read(file);
   for (;;) {

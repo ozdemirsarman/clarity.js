@@ -12,6 +12,8 @@
 //                  onMount, as Clarity runs it) and again each time the component is handed its props: an effect that
 //                  reads what the component is given runs again when that changes. One that reads the component's own
 //                  `state` would also have to run when the component changes it itself: refused until that is learnt
+//   action x(…){…} becomes a function x(…): it is one in Clarity too; what makes it an action is that an agent may call it
+//   style{…}       is left out: the browser measured the page with it
 //   node tools/component-of.mjs <Component.clarity> <out.js> [--page <bindings.json>]
 //
 // --page: the component is a page, and its markup is carried too, not as markup (the exporter measured the page in
@@ -70,7 +72,7 @@ let body = src.slice(open + 1, end);
 
 // the blocks the language adds, taken out at the component's own level
 const blocks = {};
-for (const word of ['onMount', 'onCleanup', 'render', 'effect']) {
+for (const word of ['onMount', 'onCleanup', 'render', 'effect', 'style']) {
   const re = new RegExp(`(^|[\\s;}])${word}\\s*\\{`, 'g');
   let m;
   while ((m = re.exec(body))) {
@@ -82,15 +84,17 @@ for (const word of ['onMount', 'onCleanup', 'render', 'effect']) {
 }
 if (/(^|[\s;}])effect\s+on\s*\(/.test(body)) fail('effect on(…){} is not carried yet');
 // `computed x=…`: a function that works it out when asked; the uses of the name become calls further down
-// (the expression may run over several lines: where it ends is read as JavaScript reads it)
+// (the expression may run over several lines: where it ends is read as JavaScript reads it; one written in brackets,
+// computed picture=({a,b}), ends with its bracket)
 const computeds = [];
 for (let m, re = /^([ \t]*)computed\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=(?!=)/gm; (m = re.exec(body));) {
-  let e; try { e = acorn.parseExpressionAt(body, m.index + m[0].length, { ecmaVersion: 'latest' }); } catch (err) { fail(`computed ${m[2]}: its expression does not read as JavaScript (${err.message})`); }
+  let e; try { e = acorn.parseExpressionAt(body, m.index + m[0].length, { ecmaVersion: 'latest', preserveParens: true }); } catch (err) { fail(`computed ${m[2]}: its expression does not read as JavaScript (${err.message})`); }
   const made = `${m[1]}function ${m[2]}(){return (${body.slice(e.start, e.end)})}`;
   body = body.slice(0, m.index) + made + body.slice(e.end);
   computeds.push(m[2]); re.lastIndex = m.index + made.length;
 }
-const lines = body.split('\n').filter((l) => !/^\s*ai:/.test(l)).map((l) => l.replace(/^(\s*)state\s+/, '$1let '));
+const ACTION = /^(\s*)action\s+(async\s+)?(?=[A-Za-z_$][\w$]*\s*\()/;
+const lines = body.split('\n').filter((l) => !/^\s*ai:/.test(l)).map((l) => l.replace(/^(\s*)state\s+/, '$1let ').replace(ACTION, '$1$2function '));
 if (lines.some((l) => /^\s*computed\s/.test(l))) fail('a `computed` that is not `computed name=expression` on one line is not carried yet');
 const effects = (blocks.effect ?? []).map((code, i) => ({ fn: `effect_${i}`, code }));
 const markup = (blocks.render ?? []).join('\n');

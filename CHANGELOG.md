@@ -17,6 +17,15 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `@clarity-js/mobile` to what it exports. An installed 1.23.0 carries the skill from before this.
 - Fixed on a phone: the showcase's runner no longer makes the page wider than the screen.
 
+### `clarity export godot`: stage 6 begins, every scene counted (`@clarity-js/export`, not published yet)
+- **All 38 scenes of the site were tried with `--discover`** (Node only): in five nothing stands in the way (Afterglow
+  Skate, Breakwater Run, Rose Meridian, and now known: Sounding Line and Sunspool Relay, not exported yet).
+- **The gap the most scenes met first is closed: a component's `action`.** 23 of the 38 have one, in their page or in
+  the Studio nine of them share, and the script did not read as JavaScript for it. An `action x(…){…}` is carried as the
+  function it is. So is a script beside a `style{}` block (it is left out: the browser measured the page with it), and a
+  `computed` written in brackets (`computed picture=({a,b})`) keeps its closing one. The nine workshops' pages are read as
+  the Studio they hand on to. None of the 23 exports yet: what stood behind it is said now, file by file.
+
 ### `clarity export godot`: the lens (`@clarity-js/export`, not published yet)
 - **A scene drawn through a lens is drawn through one in Godot.** `createLens()` adds the scene's light up first,
   lets what is brighter than white glow, and takes the film curve of the sum. Until now each shader took the curve
