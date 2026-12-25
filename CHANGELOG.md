@@ -8,6 +8,15 @@ Clarity.js uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### The site and the skill say what 1.19 to 1.23 brought
+- **clarity-js.com**: a new guide for iOS and Android apps on `@clarity-js/mobile` and `clarity mobile`; content an agent
+  fills (1.19) on the event line's page; the renderer's 1.8 on the graphics page; the new names in the API reference;
+  `@clarity-js/mobile` and the rest of the packages on Packages. Compare says what has come up to 1.23 and what is being
+  worked on now. The version in the bar, the badge and the footer is read from package.json.
+- **`llms.txt` and the skill** have a section for the phone app (34), and `check-skills` holds what they import from
+  `@clarity-js/mobile` to what it exports. An installed 1.23.0 carries the skill from before this.
+- Fixed on a phone: the showcase's runner no longer makes the page wider than the screen.
+
 ### `clarity export godot`: the lens (`@clarity-js/export`, not published yet)
 - **A scene drawn through a lens is drawn through one in Godot.** `createLens()` adds the scene's light up first,
   lets what is brighter than white glow, and takes the film curve of the sum. Until now each shader took the curve

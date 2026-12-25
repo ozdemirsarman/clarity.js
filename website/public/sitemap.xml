@@ -26,4 +26,12 @@
   <url><loc>https://clarity-js.com/docs/ui</loc><priority>0.7</priority></url>
   <url><loc>https://clarity-js.com/docs/api</loc><priority>0.8</priority></url>
   <url><loc>https://clarity-js.com/examples</loc><priority>0.6</priority></url>
+  <url><loc>https://clarity-js.com/docs/agent</loc><priority>0.7</priority></url>
+  <url><loc>https://clarity-js.com/docs/animation</loc><priority>0.7</priority></url>
+  <url><loc>https://clarity-js.com/docs/charts</loc><priority>0.7</priority></url>
+  <url><loc>https://clarity-js.com/docs/engine</loc><priority>0.7</priority></url>
+  <url><loc>https://clarity-js.com/docs/server</loc><priority>0.7</priority></url>
+  <url><loc>https://clarity-js.com/playground</loc><priority>0.7</priority></url>
+  <url><loc>https://clarity-js.com/editor</loc><priority>0.7</priority></url>
+  <url><loc>https://clarity-js.com/make</loc><priority>0.7</priority></url>
 </urlset>

@@ -147,7 +147,7 @@ component ForAI() {
               <ul class="points sun">
                 <li>A sandbox. A script that clicks the page's buttons is outside the contract; what must stay secret belongs on the server.</li>
                 <li>An AI. Clarity.js ships no model and calls none. It is what the model reads and what the agent is let into.</li>
-                <li>A browser standard. WebMCP, the browsers' own draft for this, is not bridged yet.</li>
+                <li>A browser standard. WebMCP is the browsers' own draft for this; Clarity.js speaks it where a browser has it, and the contract works without it.</li>
               </ul>
             </div>
           </div>

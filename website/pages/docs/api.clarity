@@ -59,6 +59,9 @@ component Api() {
             <tr><td>defineServerAction, useServerAction, createActionRouter</td><td>…/server-actions</td></tr>
             <tr><td>defineEvent, text, int, number, bool, oneOf, list, optional, shape, emit, on, connectEvents</td><td>…/events</td></tr>
             <tr><td>on, emit, eventLine, createEventLine</td><td>…/events-server</td></tr>
+            <tr><td>syslogSink, firewallSink, firewallReceiver, verifyNotice (1.21)</td><td>…/events-sinks</td></tr>
+            <tr><td>defineSlot, useSlot (1.19)</td><td>…/agent-content</td></tr>
+            <tr><td>guardSlot, fillSlot, slotTools, runSlotTool, slotData, slotHistory (1.19), agentTools (1.22)</td><td>…/agent-content-server</td></tr>
           </table>
 
           <h2>Games &amp; 3D</h2>
@@ -82,6 +85,14 @@ component Api() {
             <tr><td>connectAgent, describePage (0.15)</td><td>@ozsarman/clarityjs/agent</td></tr>
           </table>
 
+          <h2>A phone</h2>
+          <table>
+            <tr><th>Export</th><th>From</th></tr>
+            <tr><td>createMobile, checkLink, ok, fail, fault, CODES, FEATURES (1.23)</td><td>@clarity-js/mobile</td></tr>
+            <tr><td>browser, capacitor, testProvider: the three providers</td><td>@clarity-js/mobile/browser, …/capacitor, …/test</td></tr>
+            <tr><td>doctor, sync, build, verify: the <Link to="/docs/mobile#commands"><code>clarity mobile</code></Link> commands, from a script</td><td>@clarity-js/mobile/cli</td></tr>
+          </table>
+
           <h2>AI</h2>
           <table>
             <tr><th>Export</th><th>Description</th></tr>
@@ -93,7 +104,7 @@ component Api() {
           <table>
             <tr><th>Export</th><th>Description</th></tr>
             <tr><td>checkTypes, formatTypeProblems</td><td>From <code>@ozsarman/clarityjs/typecheck</code>: the types of a <Link to="/docs/typescript">TypeScript project</Link>, components included, as a list of problems with their places. <code>createTypeCheck</code> can be asked again cheaply; <code>startTypeCheck</code> runs it in a thread.</td></tr>
-            <tr><td>transformComponent</td><td>From <code>@ozsarman/clarityjs/bundler</code>: what every <Link to="/docs/bundlers">bundler plugin</Link> is built on.</td></tr>
+            <tr><td>transformComponent</td><td>From <code>@ozsarman/clarityjs/bundler</code>: what every <Link to="/docs/bundlers">bundler plugin</Link> is built on. With <code>partNames: true</code> (1.23) every element carries its place in the markup as <code>data-part</code>, for a tool that carries a page elsewhere; it is off by default.</td></tr>
             <tr><td>portReact, portThree, portFiles</td><td>From <code>@clarity-js/port</code>, a package of its own: a React component, a React Three Fiber scene or a three.js script as a Clarity component, <Link to="/docs/porting">by rule</Link>, with a list of what is left for a person.</td></tr>
             <tr><td>gpuCheck, formatGpuCheck</td><td>From <code>@ozsarman/clarityjs/gpu-check</code> (Node): what <Link to="/docs/gpu-check"><code>clarity gpu-check</code></Link> does, from a script. The report's <code>exit</code> is the command's exit code. <code>gpuCheckHook</code>, from <code>@ozsarman/clarityjs/gpu-check-hook</code>, is the page's side: which scene, when it is ready, how a tape is played.</td></tr>
             <tr><td>diagnose, complete, hover, format</td><td>From <code>@ozsarman/clarityjs/language</code>: what the <Link to="/docs/editor">editors</Link> ask.</td></tr>

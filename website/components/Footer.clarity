@@ -1,4 +1,5 @@
 import { Link } from '@ozsarman/clarityjs/router'
+import { version } from '../../package.json'
 
 component Footer() {
   render {
@@ -15,6 +16,7 @@ component Footer() {
             <Link to="/docs">Docs</Link>
             <Link to="/docs/api">API reference</Link>
             <Link to="/docs/graphics">3D and games</Link>
+            <Link to="/docs/mobile">iOS and Android</Link>
             <Link to="/showcase">Showcase</Link>
           </div>
           <div>
@@ -28,7 +30,7 @@ component Footer() {
             <h4>Project</h4>
             <Link to="/compare">Compare</Link>
             <a href="https://github.com/ozdemirsarman/clarity.js" target="_blank" rel="noopener">GitHub</a>
-            <a href="https://www.npmjs.com/package/@ozsarman/clarityjs" target="_blank" rel="noopener">npm</a>
+            <a href="https://www.npmjs.com/package/@ozsarman/clarityjs" target="_blank" rel="noopener">{ "npm, version " + version }</a>
             <a href="https://github.com/ozdemirsarman/clarity.js/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
             <a href="https://github.com/ozdemirsarman/clarity.js/blob/master/ROADMAP.md" target="_blank" rel="noopener">Roadmap</a>
           </div>
@@ -37,6 +39,7 @@ component Footer() {
           <span>MIT licence. © 2026 <a href="https://ozdemirsarman.com" target="_blank" rel="noopener">Özdemir Şarman</a></span>
           <a href="mailto:ozdemir.sarman@ozdemirsarman.com">ozdemir.sarman@ozdemirsarman.com</a>
         </div>
+        <div style="padding-top:18px;text-align:center;font-size:14px"><a class="clarity-credit" href="https://clarity-js.com/" target="_blank" rel="noopener noreferrer">Made with clarity.js</a></div>
       </div>
     </footer>
   }

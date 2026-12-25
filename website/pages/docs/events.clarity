@@ -145,6 +145,23 @@ component Events() {
           </p>
           <CodeBlock code={ SNIPPETS.agentTools } title="server/agent.js" />
 
+          <h2 id="slots">Content an agent fills</h2>
+          <p>
+            A slot is a place on a page whose blocks an agent chooses and your own components draw. The
+            agent sends data, never markup: a kind of block that is not in the palette, a field that was
+            not declared or a value out of range refuses the whole fill. The palette is written once, with
+            the event line's checkers, and imported on both sides.
+          </p>
+          <CodeBlock code={ SNIPPETS.slotDefine } title="slots.js" />
+          <p>
+            In the page, <code>useSlot</code> gives what the server rendered and then each newer fill the
+            line brings, and says which agent filled it. On the server, <code>guardSlot</code> is for your
+            own checks (is there such a product?), <code>slotTools</code> gives an agent one tool per slot
+            with a JSON Schema of the palette, and every fill is kept with who made it, taken or refused.
+          </p>
+          <CodeBlock code={ SNIPPETS.slotPage } title="Offers.clarity" />
+          <CodeBlock code={ SNIPPETS.slotServer } title="server/offers.js" />
+
           <h2>What it does not do</h2>
           <p>
             The gate checks the shape of the data, not its meaning: a handler that pastes a text into a

@@ -14,10 +14,10 @@ component Packages() {
         <main class="docs-main">
           <h1>Packages</h1>
           <p class="lead">
-            Six packages for what an app needs around its components: forms, translations, a server,
-            tests, a record of what agents did, and a security pass for the build. Each is built on
-            the core and adds what the core does not have; none has a dependency of its own except
-            the security pass, which parses JavaScript.
+            Seven packages for what an app needs around its components: forms, translations, a server,
+            tests, a record of what agents did, a security pass for the build, and what a phone gives
+            an app. Each is built on the core and adds what the core does not have; none has a
+            dependency of its own except the security pass, which parses JavaScript.
           </p>
           <CodeBlock code={ SNIPPETS.pkgInstall } />
 
@@ -87,6 +87,30 @@ component Packages() {
             which the browser itself checks.
           </p>
           <CodeBlock code={ SNIPPETS.pkgSecure } />
+
+          <h2 id="mobile">A phone</h2>
+          <p>
+            <a href="https://www.npmjs.com/package/@clarity-js/mobile" target="_blank" rel="noopener"><code>@clarity-js/mobile</code></a>
+            is where the device is, the share sheet, a notification, the back button and the links that
+            open the app, asked for the same way in a browser, in an app made with Capacitor and in a
+            test. A call gives a result with a code, never an exception, and nothing is asked of a person
+            until you ask. It has the <code>clarity mobile</code> commands too. New with 1.23, and 0.1.0:
+            names may still change. <Link to="/docs/mobile">iOS &amp; Android apps</Link> has all of it.
+          </p>
+          <CodeBlock code={ SNIPPETS.mobileUse } title="Nearby.clarity" />
+
+          <h2 id="others">The rest of the family</h2>
+          <table>
+            <tr><th>Package</th><th>What it is</th></tr>
+            <tr><td><code>@clarity-js/gl</code>, <code>@clarity-js/audio</code></td><td>the renderer and the sound: <Link to="/docs/graphics">3D &amp; games</Link></td></tr>
+            <tr><td><code>@clarity-js/ui</code></td><td>the <Link to="/docs/ui">component library</Link></td></tr>
+            <tr><td><code>@clarity-js/charts</code></td><td><Link to="/docs/charts">charts</Link></td></tr>
+            <tr><td><code>@clarity-js/engine</code></td><td>the <Link to="/docs/engine">game engine for agents</Link></td></tr>
+            <tr><td><code>@clarity-js/agent</code></td><td><Link to="/docs/agent">Clarity Agent</Link></td></tr>
+            <tr><td><code>@clarity-js/port</code></td><td><Link to="/docs/porting">porting from React and three.js</Link></td></tr>
+            <tr><td><code>@clarity-js/language-server</code>, <code>eslint-plugin-clarity</code></td><td><Link to="/docs/editor">editors and lint</Link></td></tr>
+            <tr><td><code>rollup-plugin-clarity</code>, <code>webpack-loader-clarity</code></td><td><Link to="/docs/bundlers">other bundlers</Link></td></tr>
+          </table>
 
           <div class="next-links">
             <Link to="/docs/events"><small>Back</small>← The event line</Link>

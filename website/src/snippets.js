@@ -156,7 +156,8 @@ test('a click counts', () => {
 
   pkgInstall: `npm install @clarity-js/forms @clarity-js/i18n @clarity-js/ssr
 npm install -D @clarity-js/testing @clarity-js/secure jsdom
-npm install @clarity-js/ai          # where agents work in your pages`,
+npm install @clarity-js/ai          # where agents work in your pages
+npm install @clarity-js/mobile      # what a phone gives an app`,
 
   pkgForms: `import { createForm, required, email, minLength, asyncRule } from '@clarity-js/forms'
 
@@ -1464,12 +1465,88 @@ navigate("/photos/" + item.id, { viewTransition: true })`,
 
   mobileCreate: `npm create clarity@latest my-app -- --mobile --router
 cd my-app && npm install
+npm run dev              # the app in a browser, on the browser's own APIs
+
 npx cap add ios          # once: the Xcode project
 npx cap add android      # once: the Android Studio project
-npm run native           # vite build, then copy dist/ into both
+npm run native           # build:mobile, then copy mobile-dist/ into both
 npm run ios              # open it in Xcode and press Run`,
 
-  mobileAdd: `npm i @capacitor/core @capacitor/app @capacitor/ios @capacitor/android
+  mobileDevice: `// package.json: one name for the device, two files behind it
+"imports": {
+  "#device": { "mobile": "./src/native.js", "default": "./src/web.js" }
+}
+
+npm run build            # dist/: the web page; nothing of Capacitor is in it
+npm run build:mobile     # mobile-dist/: what goes into the app`,
+
+  mobileNative: `// src/native.js: the one file that knows the platform
+import { createMobile } from '@clarity-js/mobile'
+import { capacitor } from '@clarity-js/mobile/capacitor'
+import { App } from '@capacitor/app'
+import { Geolocation } from '@capacitor/geolocation'
+import { Share } from '@capacitor/share'
+
+export const mobile = createMobile({
+  provider: capacitor({ App, Geolocation, Share }),       // the plugins this app installed
+  links: { hosts: ['example.com'], paths: ['/list', '/product'] },
+  back: 'minimize',
+})`,
+
+  mobileWeb: `// src/web.js: the same app in a browser tab
+import { createMobile } from '@clarity-js/mobile'
+import { browser } from '@clarity-js/mobile/browser'
+
+export const mobile = createMobile({ provider: browser() })`,
+
+  mobileUse: `import { mobile } from '#device'
+
+component Nearby() {
+  state place = null
+  state why = ''
+
+  // asked for when a person presses the button, never when the app opens
+  action async locate() {
+    const r = await mobile.location.current({ accuracy: 'approximate', timeoutMs: 14000 })
+    if (r.ok) place = r.value          // { latitude, longitude, accuracyM, timestamp }
+    else why = r.code                  // 'permission-denied', 'services-disabled', 'timeout' …
+  }
+
+  render {
+    <section>
+      <button on:click={ locate() }>Shops near me</button>
+      <when cond={ why }><p>No position ({ why }). Pick a district instead.</p></when>
+    </section>
+  }
+}`,
+
+  mobileEvents: `// each gives back the function that stops it: call it when the component goes
+const stops = [
+  mobile.app.onResume(() => refreshPrices()),
+  mobile.app.onBack(() => { if (!cart.open) return false; cart.open = false; return true }, { order: 'dialog' }),
+  mobile.app.onOpenURL((link) => { navigate(link.path) }),      // only links that passed the rules
+]`,
+
+  mobileTest: `import { createMobile } from '@clarity-js/mobile'
+import { testProvider } from '@clarity-js/mobile/test'
+
+const provider = testProvider({ location: { permission: 'denied' } })
+const mobile = createMobile({ provider })
+
+const r = await mobile.location.current()       // { ok: false, code: 'permission-denied' }
+provider.control.emit('resume')                 // and the app came back to the front`,
+
+  mobileCommands: `npx clarity mobile doctor --platform android          # is this machine and project ready? changes nothing
+npx clarity mobile sync --platform android            # build the web app, put it into android/
+npx clarity mobile build android --format apk --mode debug
+npx clarity mobile build ios --target simulator
+npx clarity mobile verify android/app/build/outputs/apk/debug/app-debug.apk`,
+
+  mobileFault: `FAIL WEB_FILE_MISSING: ocr/model.bin.gz was built but is not in the package; ocr/model.bin is (unpacked, and its
+     .gz ending dropped); ocr/worker.js asks for it by name`,
+
+  mobileAdd: `npm install @clarity-js/mobile
+npm i @capacitor/core @capacitor/app @capacitor/ios @capacitor/android
 npm i -D @capacitor/cli
 
 # capacitor.config.json
@@ -1478,30 +1555,19 @@ npm i -D @capacitor/cli
 npx cap add ios && npx cap add android
 npm run build && npx cap sync`,
 
-  mobileNative: `// src/native.js, imported once from main.js. In a browser none of it runs.
-import { Capacitor } from '@capacitor/core'
-import { App } from '@capacitor/app'
-import { navigate } from '@ozsarman/clarityjs/router'
-
-if (Capacitor.isNativePlatform()) {
-  // Android's back button: back through the pages, then out of the app
-  App.addListener('backButton', ({ canGoBack }) => { if (canGoBack) history.back(); else App.exitApp() })
-  // a link that opens the app goes to its page
-  App.addListener('appUrlOpen', ({ url }) => { const u = new URL(url); navigate(u.pathname + u.search + u.hash) })
-  document.documentElement.classList.add('native', 'native-' + Capacitor.getPlatform())
-}`,
-
   mobileSafe: `<!-- index.html: let the page run under the status bar and round the notch -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
-/* and keep what matters inside the safe area */
-body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.native body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }`,
+/* the inset on a head that stays, once: on <body> it would scroll away, and a list would run behind the clock */
+.top { position: sticky; top: 0; padding-top: env(safe-area-inset-top); background: #fff }
+main { padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+input, select, textarea { font-size: 16px }   /* iOS zooms the page in at a smaller field */`,
 
-  mobilePause: `import { App } from '@capacitor/app'
+  mobilePause: `import { clock } from '@ozsarman/clarityjs/game-loop'
 
-// the app went to the background: stop the frame loop and the sound until it is back
-App.addListener('appStateChange', ({ isActive }) => { if (isActive) game.resume(); else game.pause() })`,
+// the app was put away: hold the clock until it is back
+mobile.app.onPause(() => clock.pause())
+mobile.app.onResume(() => clock.resume())`,
 
   mobileLive: `npm run dev -- --host                         # Vite on your network
 npx cap run android --url http://YOUR-IP:5173      # your computer's address on the network`,
@@ -2294,6 +2360,49 @@ line.rules.set([{ id: 'big-refunds-to-a-person', when: { kind: 'agent', event: '
 
 tools.list()                                                          // name, description, inputSchema: for MCP or an API
 await tools.call('refund', { orderId: 'o_12345678', cents: 900 }, { agent: 'support-agent' })`,
+
+  slotDefine: `import { defineSlot } from '@ozsarman/clarityjs/agent-content'
+import { text, number, optional, oneOf } from '@ozsarman/clarityjs/events'
+
+export const offers = defineSlot('home/offers', {
+  about: 'Offers on the home page, chosen for this visitor',
+  blocks: {
+    headline: { text: text({ max: 80 }) },
+    offer: { title: text({ max: 60 }), price: number({ min: 0 }), badge: optional(oneOf('new', 'sale')) },
+  },
+  max: 6,
+})`,
+
+  slotPage: `import { useSlot } from '@ozsarman/clarityjs/agent-content'
+import { offers } from './slots.js'
+
+component Offers() {
+  const shown = useSlot(offers)
+
+  render {
+    <section>
+      <list items={ shown.blocks() } as="item">
+        <article>
+          <when cond={ item.type === "headline" }><h2>{ item.text }</h2></when>
+          <when cond={ item.type === "offer" }><p>{ item.title }: { item.price }</p></when>
+        </article>
+      </list>
+      <when cond={ shown.by() }><small>Chosen by { shown.by() }</small></when>
+    </section>
+  }
+}`,
+
+  slotServer: `import { fillSlot, slotTools } from '@ozsarman/clarityjs/agent-content-server'
+import { offers } from '../slots.js'
+
+export const tools = slotTools([offers])        // one tool for the agent: its name, its about, a JSON Schema
+
+// or fill it from your own code: checked, kept, and sent to every page that shows it
+await fillSlot(offers, [{ type: 'headline', text: 'Fresh this morning' }], { to: 'all', by: 'night-shift' })`,
+
+  glTaa: `import { createLens, taa } from '@clarity-js/gl'
+
+const lens = createLens({ passes: [taa()] })      // <Scene effects={ lens }>; first among the passes`,
 
   gpuCheckScript: `import { gpuCheck, formatGpuCheck } from '@ozsarman/clarityjs/gpu-check'
 

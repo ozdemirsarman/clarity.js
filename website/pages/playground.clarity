@@ -118,6 +118,7 @@ component Playground() {
         </section>
         <p class="pg-foot">Cmd/Ctrl + Enter runs it now; it also runs as you type. Share link puts your code in the address, nothing is stored anywhere. The preview runs in a sandboxed frame: it has the Clarity runtime and nothing else to import.</p>
       </main>
+      <footer style="text-align:center;padding:16px 10px 24px;font-size:14px"><a class="clarity-credit" href="https://clarity-js.com/" target="_blank" rel="noopener noreferrer">Made with clarity.js</a></footer>
     </div>
   }
 

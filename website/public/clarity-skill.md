@@ -631,7 +631,7 @@ After porting: give the component an `ai:` contract. It is the one thing the ori
 # Clarity.js — LLM Context File (llms.txt)
 
 > Single-file, complete reference for writing **`.clarity`** components correctly from scratch.
-> Package: `@ozsarman/clarityjs` v1.18.0 (sections 12 to 32 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11, 1.12 to 1.16, 1.17 and 1.18). AI-native, permission-aware frontend framework + DSL.
+> Package: `@ozsarman/clarityjs` v1.23.0 (sections 12 to 34 list what is new in 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11, 1.12 to 1.16, 1.17, 1.18 to 1.22 and 1.23). AI-native, permission-aware frontend framework + DSL.
 > If you read only this file, you can write valid Clarity. Do not invent APIs not listed here.
 > The app around the components (routes, data from a server, server rendering, forms, tests) and a
 > porting table from React, Vue and Svelte are in the `clarity` skill: this file plus those, as one
@@ -2326,12 +2326,8 @@ component Help() {
 }
 ```
 
-**An iOS and Android app.** `npm create clarity@latest my-app -- --mobile --router` adds Capacitor to a
-single-page app: `capacitor.config.json` (`webDir: "dist"`), `src/native.js` (Android's back button:
-`history.back()` or out of the app; a link that opens the app → `navigate()`; `.native` and
-`.native-ios`/`.native-android` on `<html>`), `viewport-fit=cover` and the safe-area padding.
-`npx cap add ios`, `npx cap add android` once, then `npm run native` (build and `cap sync`) and
-`npm run ios` / `npm run android`. Recipe: https://clarity-js.com/docs/mobile.
+**An iOS and Android app.** `npm create clarity@latest my-app -- --mobile --router`: section 34 (since 1.23 it
+starts on `@clarity-js/mobile`).
 
 **Far away: reversed depth** (`@clarity-js/gl`). `<Scene depth="reversed">`: depth runs 1 near → 0 far in
 32-bit floats, so far things stop fighting; `camera={ { far: Infinity } }` is fine. WebGL2 needs
@@ -2878,7 +2874,7 @@ account wrangler is signed in to (a page, or with `src/server.js` and `@clarity-
 prints the address. `--dry-run` builds and checks without uploading; `--name` names the worker.
 
 
-## 32. New in 1.18: the event line
+## 32. New in 1.18 to 1.22: the event line
 
 Events between a page and its server, defined once for both. **What a page sends is a claim; the server decides.**
 Use it when the server must check something a page asks for, or tell pages something on its own. (A form that
@@ -3001,3 +2997,57 @@ checks, keeps and sends a fill down the event line, `slotTools([slots])` gives a
 `fill_home_offers`, `about`, a JSON Schema of the palette; MCP's `inputSchema`) and `runSlotTool(slots, name, input,
 { to, by })` runs its call and answers in words; `slotData([slots], { user })` goes into the page's data as
 `__slots` for the server render; `slotHistory()` keeps every fill with who made it.
+
+## 34. New in 1.23: a phone app (`@clarity-js/mobile`, `clarity mobile`)
+
+`npm create clarity@latest my-app -- --mobile --router` makes a single-page app with Capacitor round it. It works
+with no network and asks for no permission when it opens. `npm run dev` is the browser; `npx cap add ios` and
+`npx cap add android` once; `npm run native` builds and copies into both; `npm run ios` / `npm run android` open them.
+
+**Two builds, one app.** A component imports the device by one name; package.json's `imports` say which file it is:
+`"#device": { "mobile": "./src/native.js", "default": "./src/web.js" }`. `npm run build` writes `dist/` with nothing of
+Capacitor in it, `npm run build:mobile` writes `mobile-dist/`. **A component never imports a Capacitor plugin or a provider.**
+
+```js
+// src/native.js — the one file that knows the platform
+import { createMobile } from '@clarity-js/mobile'
+import { capacitor } from '@clarity-js/mobile/capacitor'
+import { App } from '@capacitor/app'
+import { Geolocation } from '@capacitor/geolocation'
+import { Share } from '@capacitor/share'
+
+export const mobile = createMobile({
+  provider: capacitor({ App, Geolocation, Share }),            // only the plugins the app installed
+  links: { hosts: ['example.com'], paths: ['/list'] },         // the links that may open the app
+  back: 'minimize',                                            // when nobody took Android's back button
+})
+```
+
+`browser()` from `@clarity-js/mobile/browser` is the web's provider, `testProvider({ … })` from
+`@clarity-js/mobile/test` a test's (`provider.control.emit('resume')`, `.state`, `.calls`).
+
+**Results, not exceptions.** Every call gives `{ ok: true, value }` or `{ ok: false, code }`, `code` one of `unsupported`,
+`plugin-missing`, `permission-denied`, `services-disabled`, `timeout`, `cancelled`, `unavailable`, `invalid`, `not-allowed`.
+Always show a person what to do instead (a pick by hand); do not ask again in a loop.
+
+- `mobile.location.permission()` looks, `.request()` asks, `.current({ accuracy: 'approximate' | 'precise', timeoutMs,
+  maximumAgeMs, signal })` → `{ latitude, longitude, accuracyM, timestamp }`. Ask from a tap, never when the app opens.
+- `mobile.share({ title, text, url })`; `mobile.openExternal(httpsUrl)`; `mobile.supports('location')` → `'yes' | 'no' |
+  'plugin-missing'`.
+- `mobile.notifications.permission()`, `.request()`, `.show({ title, body, once })`: `once` is a key shown one time.
+- `mobile.app.onResume(fn)`, `.onPause(fn)`, `.onBack(fn, { order: 'dialog' | 'router' | 'app' })` (return `true`: taken),
+  `.onOpenURL(({ path, params, host }) => …)` (return `false`: not for me, keep it for the next handler). Each gives back
+  the function that stops it: call it in `onCleanup`.
+
+**The safe area** goes on a head that stays (`position: sticky; padding-top: env(safe-area-inset-top)`), once, with
+`viewport-fit=cover`; on `<body>` it scrolls away and a list runs behind the clock. Fields at 16px or more, or iOS zooms in.
+
+**`clarity mobile doctor --platform android|ios`** (what is missing on this machine; changes nothing), **`sync --platform …`**
+(the project's own build, copied into the native project), **`build android --format apk|aab --mode debug|release`**,
+**`build ios --target simulator|archive`**, **`verify <package>`** (opens the `.apk`, `.aab`, `.ipa`, `.app` and holds it against
+what was built). `--json`; exit 0, 1 (a required check failed), 2 (not understood). Nothing is ever uploaded. The project
+says the rest in `clarity.mobile.json`: `webDir`, `buildCommand`, `prepare`, `required`, `permissions`. Capacitor 9 wants
+Node 24. Not run on a real phone yet. Pages: https://clarity-js.com/docs/mobile.
+
+**`partNames: true`** (the Vite plugin, `transformComponent`): every element carries its place in the markup as `data-part`,
+for a tool that carries a page to another engine. Off by default.

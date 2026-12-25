@@ -9,6 +9,7 @@ import { SkillPrompt } from '../components/SkillPrompt.clarity'
 import { SNIPPETS } from '../src/snippets.js'
 import { DEMOS } from '../src/demos.js'
 import { COUNTER, CUBE, HOW, kb } from '../src/sizes.js'
+import { version } from '../../package.json'
 
 component Home() {
   // Two windows beside the headline, each a page of the showcase running in a frame of its own
@@ -104,7 +105,7 @@ component Home() {
       <header class={ "hero hero-sea" + (sea === "on" ? " is-on" : "") }>
         <div class="container hero-grid hero-two">
           <div class="hero-words">
-            <a class="hero-badge" href="https://github.com/ozdemirsarman/clarity.js/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Version 1.18 is out: the event line, events between a page and its server, checked on the server. The API is frozen since 1.0</a>
+            <a class="hero-badge" href="https://github.com/ozdemirsarman/clarity.js/blob/master/CHANGELOG.md" target="_blank" rel="noopener">{ "Version " + version + " is out: the same app on iOS and Android, from the web build to the package" }</a>
             <h1><span class="line">Interfaces, games and 3D worlds.</span><span class="line">One small framework.</span></h1>
             <p class="lead">
               Clarity.js is a small compiled language for the web. An interface, a game and a
@@ -204,7 +205,7 @@ component Home() {
           <p>
             A compiled counter ships <b>{ counterKb.toFixed(1) } KB</b>. A lit 3D scene ships
             <b>{ cubeKb.toFixed(1) } KB</b>. The browser loads <b>nothing else</b>: there are no
-            dependencies at run time. Since 1.0 the API is <b>frozen</b>, 788 names on record.
+            dependencies at run time. Since 1.0 the API is <b>frozen</b>, every name on record.
             <small>
               Gzipped, measured with the published packages. The same counter is { reactKb.toFixed(1) } KB
               with React, and the same scene { threeKb.toFixed(1) } KB with three.js.
@@ -380,7 +381,7 @@ component Home() {
           <div class="slab slab-mist split even">
             <div>
               <h2>Start in a minute</h2>
-              <p class="sub">One command asks what you are making: an app, a server-rendered site or a 3D game. It writes the project, a test that runs, and the notes your AI needs.</p>
+              <p class="sub">One command asks what you are making: an app, a server-rendered site or a 3D game. It writes the project, a test that runs, and the notes your AI needs. With <code>--mobile</code> the app is <Link to="/docs/mobile">an iOS and Android one too</Link>.</p>
               <div class="actions" style="margin-top:26px">
                 <Link to="/docs/getting-started" class="btn btn-primary">Read the tutorial</Link>
                 <Link to="/docs" class="btn btn-ghost">Open the docs</Link>

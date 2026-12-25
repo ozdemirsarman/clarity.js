@@ -418,6 +418,7 @@ td { color: var(--ink-2); }
 .flappy-bird { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe27a, #f5a623); z-index: 2; box-shadow: 0 2px 8px rgba(245,166,35,.5); will-change: transform; }
 .flappy-pipe { position: absolute; width: 56px; background: linear-gradient(90deg, #1f9a55, #3ddc88); border: 2px solid #12703b; box-sizing: border-box; }
 .runner-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 28px; background: repeating-linear-gradient(90deg, #3a4a80, #3a4a80 18px, #46589a 18px, #46589a 36px); }
+@media (max-width: 540px) { .game--runner .game-stage { zoom: .66 } }   /* the stage is 480 pixels of its own; a phone is narrower */
 .runner-player { position: absolute; left: 50px; bottom: 28px; width: 30px; height: 30px; background: var(--sun); border-radius: 8px; z-index: 2; will-change: transform; }
 .runner-obstacle { position: absolute; bottom: 28px; background: var(--coral); border-radius: 4px 4px 0 0; }
 .m3-wrap { width: 340px; max-width: 100%; text-align: center; }

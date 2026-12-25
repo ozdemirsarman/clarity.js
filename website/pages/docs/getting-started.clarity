@@ -20,7 +20,7 @@ component GettingStarted() {
           <CodeBlock code={ SNIPPETS.install } />
           <p>
             It asks which template you want (an app, a server-rendered site, or a 3D game)
-            and which add-ons: TypeScript, the router, i18n and tests. Or say it in one
+            and which add-ons: TypeScript, the router, i18n, tests, and an iOS and Android app. Or say it in one
             line: <code>npm create clarity@latest my-app -- --spa --router --testing --yes</code>.
           </p>
           <div class="callout">
@@ -53,7 +53,8 @@ component GettingStarted() {
             The same components can declare what an AI agent may read and do
             (<Link to="/ai">the agent contract</Link>), and the same signals drive games and 3D scenes on
             Clarity's own renderer (<Link to="/docs/graphics">3D &amp; games</Link>). The
-            <Link to="/showcase">showcase</Link> has eight of them running.
+            <Link to="/showcase">showcase</Link> has fifty-three of them running. The same app can go to a phone:
+            <Link to="/docs/mobile">iOS &amp; Android</Link>.
           </p>
 
           <div class="next-links">

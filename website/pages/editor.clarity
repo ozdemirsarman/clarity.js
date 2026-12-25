@@ -309,6 +309,7 @@ component SceneEditor() {
           </div>
         </when>
       </main>
+      <footer style="text-align:center;padding:16px 10px 24px;font-size:14px"><a class="clarity-credit" href="https://clarity-js.com/" target="_blank" rel="noopener noreferrer">Made with clarity.js</a></footer>
     </div>
   }
 

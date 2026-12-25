@@ -602,6 +602,15 @@ component GraphicsDocs() {
           </p>
           <CodeBlock code={ SNIPPETS.glInspect } />
 
+          <h2 id="gl-1-8">New in the renderer's 1.8</h2>
+          <ul>
+            <li><strong>Edges smoothed over several frames.</strong> <code>taa()</code>, put first among a lens's passes, draws each picture a fraction of a pixel aside and adds them up, following the camera. A still view settles in eight pictures.</li>
+            <li><strong>Brushed metal from a picture.</strong> <code>physical({ "{ anisotropyMap }" })</code> takes the direction of the brushing, and how much of it, from a texture; a glTF model's own is read.</li>
+            <li><strong>Several reflection probes.</strong> Each mesh mirrors the probe nearest to it. There is nothing to set up: put a second probe in the scene.</li>
+            <li><strong>Lines and curves in an OBJ.</strong> <code>loadOBJ</code> reads them and draws them as thin lines in their material's colour.</li>
+          </ul>
+          <CodeBlock code={ SNIPPETS.glTaa } />
+
           <h2 id="flat">A flat world: sprites, tiles and a 2D camera</h2>
           <p>
             A 2D game is a <code>&lt;Scene&gt;</code> with a <code>&lt;Camera2D&gt;</code>: x across, y up,
